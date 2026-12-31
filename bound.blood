@@ -1,0 +1,785 @@
+/// Compact, zero-allocation-friendly interval representation (`PreCompact`, `BoundVersion`,
+/// `Bound`, `BoundSet`) powering `Range` evaluation, set intersection, difference, and ordering.
+namespace node_semver
+
+/// Compact inline pre-release storage for range endpoints.
+/// Avoids heap allocations for:
+/// - Release bounds (`.None`)
+/// - `-0` upper bounds created by every caret (`^`), tilde (`~`), X-range (`1.x`), and partial hyphen range (`.SingleNum(0)`)
+/// - Any single numeric or short (`<= 23` byte) alphanumeric pre-release tag (`.SingleNum` / `.SingleAlpha`)
+priv enum PreCompact {
+    None,
+    SingleNum(u64),
+    SingleAlpha(str),
+    Many(Vec<Identifier>),
+}
+
+@inline
+priv fn pre_is_empty(p: PreCompact) -> bool {
+    p is .None
+}
+
+priv fn pre_clone(p: PreCompact) -> PreCompact {
+    match p {
+        .None => .None,
+        .SingleNum(n) => .SingleNum(n),
+        .SingleAlpha(s) => .SingleAlpha(s.clone()),
+        .Many(xs) => .Many(xs.clone()),
+    }
+}
+
+priv fn pre_to_vec(p: PreCompact) -> Vec<Identifier> {
+    match p {
+        .None => [],
+        .SingleNum(n) => [.Numeric(n)],
+        .SingleAlpha(s) => [.AlphaNumeric(s.clone())],
+        .Many(xs) => xs.clone(),
+    }
+}
+
+@inline
+priv fn cmp_id_with_num(id: Identifier, n: u64) -> Ordering {
+    match id {
+        .Numeric(x) => std.Ord.cmp(x, n),
+        .AlphaNumeric(_) => .Greater,
+    }
+}
+
+@inline
+priv fn cmp_id_with_alpha(id: Identifier, s: str) -> Ordering {
+    match id {
+        .Numeric(_) => .Less,
+        .AlphaNumeric(x) => std.Ord.cmp(x, s),
+    }
+}
+
+/// Compares two `PreCompact` values using SemVer 2.0.0 §11 precedence
+/// (`None` release > any pre-release).
+priv fn pre_cmp(a: PreCompact, b: PreCompact) -> Ordering {
+    match (a, b) {
+        (.None, .None) => .Equal,
+        (.None, _) => .Greater,
+        (_, .None) => .Less,
+        (.SingleNum(x), .SingleNum(y)) => std.Ord.cmp(x, y),
+        (.SingleNum(_), .SingleAlpha(_)) => .Less,
+        (.SingleAlpha(_), .SingleNum(_)) => .Greater,
+        (.SingleAlpha(x), .SingleAlpha(y)) => std.Ord.cmp(x, y),
+        (.SingleNum(x), .Many(ys)) => {
+            let c: Ordering = cmp_id_with_num(ys[0u64], x)
+            match c {
+                .Less => .Greater,
+                .Greater => .Less,
+                .Equal => if ys.len() > 1u64 { .Less } else { .Equal },
+            }
+        }
+        (.Many(xs), .SingleNum(y)) => {
+            let c: Ordering = cmp_id_with_num(xs[0u64], y)
+            if c != .Equal { return c }
+            if xs.len() > 1u64 { .Greater } else { .Equal }
+        }
+        (.SingleAlpha(x), .Many(ys)) => {
+            let c: Ordering = cmp_id_with_alpha(ys[0u64], x)
+            match c {
+                .Less => .Greater,
+                .Greater => .Less,
+                .Equal => if ys.len() > 1u64 { .Less } else { .Equal },
+            }
+        }
+        (.Many(xs), .SingleAlpha(y)) => {
+            let c: Ordering = cmp_id_with_alpha(xs[0u64], y)
+            if c != .Equal { return c }
+            if xs.len() > 1u64 { .Greater } else { .Equal }
+        }
+        (.Many(xs), .Many(ys)) => cmp_ident_slices(xs.view_of(), ys.view_of()),
+    }
+}
+
+/// Compares `PreCompact` directly against a `Version.pre_release` slice without allocating.
+@inline
+priv fn pre_cmp_with_slice(a: PreCompact, ys: [Identifier]) -> Ordering {
+    let ylen: u64 = ys.len()
+    match a {
+        .None => if ylen == 0u64 { .Equal } else { .Greater },
+        .SingleNum(x) => {
+            if ylen == 0u64 { return .Less }
+            let c: Ordering = cmp_id_with_num(ys[0u64], x)
+            match c {
+                .Less => .Greater,
+                .Greater => .Less,
+                .Equal => if ylen > 1u64 { .Less } else { .Equal },
+            }
+        }
+        .SingleAlpha(x) => {
+            if ylen == 0u64 { return .Less }
+            let c: Ordering = cmp_id_with_alpha(ys[0u64], x)
+            match c {
+                .Less => .Greater,
+                .Greater => .Less,
+                .Equal => if ylen > 1u64 { .Less } else { .Equal },
+            }
+        }
+        .Many(xs) => {
+            if ylen == 0u64 { return .Less }
+            cmp_ident_slices(xs.view_of(), ys)
+        }
+    }
+}
+
+priv fn pre_eq(a: PreCompact, b: PreCompact) -> bool {
+    pre_cmp(a, b) == .Equal
+}
+
+priv fn pre_hash(p: PreCompact) -> u64 {
+    match p {
+        .None => fnv_mix_u64(std.hash.FNV_BASIS, 0u64),
+        .SingleNum(n) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 1u64), std.Hash.hash(Identifier.Numeric(n))),
+        .SingleAlpha(s) => {
+            let b: [u8] = s
+            let id_h: u64 = fnv_mix_bytes(fnv_mix_u64(std.hash.FNV_BASIS, 1u64), b)
+            fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 1u64), id_h)
+        }
+        .Many(xs) => {
+            let h: u64 = fnv_mix_u64(std.hash.FNV_BASIS, xs.len())
+            let i: u64 = 0u64
+            while i < xs.len() {
+                h = fnv_mix_u64(h, std.Hash.hash(xs[i]))
+                i = i + 1u64
+            }
+            h
+        }
+    }
+}
+
+priv fn pre_push_to_str(p: PreCompact, mut s: str) {
+    match p {
+        .None => (),
+        .SingleNum(n) => {
+            s.push("-")
+            std.text.push_u64(mut s, n)
+        }
+        .SingleAlpha(t) => {
+            s.push("-")
+            s.push(t)
+        }
+        .Many(xs) => {
+            let i: u64 = 0u64
+            let n: u64 = xs.len()
+            while i < n {
+                if i == 0u64 { s.push("-") } else { s.push(".") }
+                std.Show.show(xs[i], mut s)
+                i = i + 1u64
+            }
+        }
+    }
+}
+
+/// Parses a `.`-separated list of 1+ identifiers directly into `PreCompact`,
+/// allocating zero heap memory for 1-segment pre-releases (numeric or `<= 23`-byte alpha).
+priv struct PreCompactParsed {
+    priv pre: PreCompact
+    priv next: u64
+}
+
+priv fn parse_pre_compact(b: [u8], pos: u64) -> Option<PreCompactParsed> {
+    let n: u64 = b.len()
+    let start: u64 = if pos < n && b[pos] == 45u8 { pos + 1u64 } else { pos }
+    let end0: u64 = scan_ident_end(b, start)
+    if end0 == start {
+        return .None
+    }
+    if !(end0 + 1u64 < n && b[end0] == 46u8 && is_ident_byte(b[end0 + 1u64])) {
+        // Single-segment fast path: 0 Vec allocations!
+        let id0: Identifier = parse_ident_slice(b, start, end0)
+        let pc: PreCompact = match move id0 {
+            .Numeric(v) => .SingleNum(v),
+            .AlphaNumeric(s) => .SingleAlpha(move s),
+        }
+        return .Some(PreCompactParsed { pre: move pc, next: end0 })
+    }
+    let items: Vec<Identifier> = [parse_ident_slice(b, start, end0)]
+    let p: u64 = end0
+    while p + 1u64 < n && b[p] == 46u8 && is_ident_byte(b[p + 1u64]) {
+        let s: u64 = p + 1u64
+        let e: u64 = scan_ident_end(b, s)
+        items.push(parse_ident_slice(b, s, e))
+        p = e
+    }
+    .Some(PreCompactParsed { pre: .Many(move items), next: p })
+}
+
+/// Compact version stored inside range bounds (`Bound`).
+priv struct BoundVersion {
+    priv major: u64
+    priv minor: u64
+    priv patch: u64
+    priv pre: PreCompact
+    priv build: Vec<Identifier>
+}
+
+@inline
+priv fn bv_plain(major: u64, minor: u64, patch: u64) -> BoundVersion {
+    BoundVersion { major, minor, patch, pre: .None, build: [] }
+}
+
+@inline
+priv fn bv_zero_pre(major: u64, minor: u64, patch: u64) -> BoundVersion {
+    BoundVersion { major, minor, patch, pre: .SingleNum(0u64), build: [] }
+}
+
+@inline
+priv fn bv_with_pre(
+    major: u64,
+    minor: u64,
+    patch: u64,
+    move pre: PreCompact,
+) -> BoundVersion {
+    BoundVersion { major, minor, patch, pre: move pre, build: [] }
+}
+
+@inline
+priv fn bv_is_prerelease(bv: BoundVersion) -> bool {
+    !pre_is_empty(bv.pre)
+}
+
+priv fn bv_clone(bv: BoundVersion) -> BoundVersion {
+    BoundVersion {
+        major: bv.major,
+        minor: bv.minor,
+        patch: bv.patch,
+        pre: pre_clone(bv.pre),
+        build: bv.build.clone(),
+    }
+}
+
+priv fn bv_to_version(bv: BoundVersion) -> Version {
+    Version {
+        major: bv.major,
+        minor: bv.minor,
+        patch: bv.patch,
+        pre_release: pre_to_vec(bv.pre),
+        build: bv.build.clone(),
+    }
+}
+
+@inline
+priv fn bv_cmp(a: BoundVersion, b: BoundVersion) -> Ordering {
+    if a.major != b.major {
+        return if a.major < b.major { .Less } else { .Greater }
+    }
+    if a.minor != b.minor {
+        return if a.minor < b.minor { .Less } else { .Greater }
+    }
+    if a.patch != b.patch {
+        return if a.patch < b.patch { .Less } else { .Greater }
+    }
+    pre_cmp(a.pre, b.pre)
+}
+
+@inline
+priv fn bv_eq(a: BoundVersion, b: BoundVersion) -> bool {
+    a.major == b.major
+        && a.minor == b.minor
+        && a.patch == b.patch
+        && pre_eq(a.pre, b.pre)
+}
+
+@inline
+priv fn bv_cmp_version(bv: BoundVersion, v: Version) -> Ordering {
+    if bv.major != v.major {
+        return if bv.major < v.major { .Less } else { .Greater }
+    }
+    if bv.minor != v.minor {
+        return if bv.minor < v.minor { .Less } else { .Greater }
+    }
+    if bv.patch != v.patch {
+        return if bv.patch < v.patch { .Less } else { .Greater }
+    }
+    pre_cmp_with_slice(bv.pre, v.pre_release.view_of())
+}
+
+@inline
+priv fn bv_cmp_simple(bv: BoundVersion, sv: SimpleVersion) -> Ordering {
+    if bv.major != sv.major {
+        return if bv.major < sv.major { .Less } else { .Greater }
+    }
+    if bv.minor != sv.minor {
+        return if bv.minor < sv.minor { .Less } else { .Greater }
+    }
+    if bv.patch != sv.patch {
+        return if bv.patch < sv.patch { .Less } else { .Greater }
+    }
+    if pre_is_empty(bv.pre) { .Equal } else { .Less }
+}
+
+priv fn bv_hash(bv: BoundVersion) -> u64 {
+    let h: u64 = fnv_mix_u64(std.hash.FNV_BASIS, bv.major)
+    h = fnv_mix_u64(h, bv.minor)
+    h = fnv_mix_u64(h, bv.patch)
+    fnv_mix_u64(h, pre_hash(bv.pre))
+}
+
+priv fn bv_push_to_str(bv: BoundVersion, mut s: str) {
+    std.text.push_u64(mut s, bv.major)
+    s.push(".")
+    std.text.push_u64(mut s, bv.minor)
+    s.push(".")
+    std.text.push_u64(mut s, bv.patch)
+    pre_push_to_str(bv.pre, mut s)
+    let blen: u64 = bv.build.len()
+    let i: u64 = 0u64
+    while i < blen {
+        if i == 0u64 { s.push("+") } else { s.push(".") }
+        std.Show.show(bv.build[i], mut s)
+        i = i + 1u64
+    }
+}
+
+/// Normalized endpoint of a `BoundSet` interval.
+///
+/// Forms a strict total preorder on the SemVer version line:
+/// `LowerUnbounded (-inf) < UpperExcluding(v) (v - eps) < LowerIncluding(v) == UpperIncluding(v) (v) < LowerExcluding(v) (v + eps) < UpperUnbounded (+inf)`.
+priv enum Bound {
+    LowerUnbounded,
+    UpperExcluding(BoundVersion),
+    LowerIncluding(BoundVersion),
+    UpperIncluding(BoundVersion),
+    LowerExcluding(BoundVersion),
+    UpperUnbounded,
+}
+
+priv fn bound_clone(b: Bound) -> Bound {
+    match b {
+        .LowerUnbounded => .LowerUnbounded,
+        .UpperExcluding(v) => .UpperExcluding(bv_clone(v)),
+        .LowerIncluding(v) => .LowerIncluding(bv_clone(v)),
+        .UpperIncluding(v) => .UpperIncluding(bv_clone(v)),
+        .LowerExcluding(v) => .LowerExcluding(bv_clone(v)),
+        .UpperUnbounded => .UpperUnbounded,
+    }
+}
+
+/// Flips a lower bound into the complementary upper bound for `bs_difference_into`.
+priv fn bound_flip_to_upper(b: Bound) -> Bound {
+    match b {
+        .LowerIncluding(v) => .UpperExcluding(bv_clone(v)),
+        .LowerExcluding(v) => .UpperIncluding(bv_clone(v)),
+        .LowerUnbounded => .UpperUnbounded,
+        .UpperIncluding(v) => .UpperExcluding(bv_clone(v)),
+        .UpperExcluding(v) => .UpperIncluding(bv_clone(v)),
+        .UpperUnbounded => .UpperUnbounded,
+    }
+}
+
+/// Flips an upper bound into the complementary lower bound for `bs_difference_into`.
+priv fn bound_flip_to_lower(b: Bound) -> Bound {
+    match b {
+        .UpperIncluding(v) => .LowerExcluding(bv_clone(v)),
+        .UpperExcluding(v) => .LowerIncluding(bv_clone(v)),
+        .UpperUnbounded => .LowerUnbounded,
+        .LowerIncluding(v) => .LowerExcluding(bv_clone(v)),
+        .LowerExcluding(v) => .LowerIncluding(bv_clone(v)),
+        .LowerUnbounded => .LowerUnbounded,
+    }
+}
+
+@inline
+priv fn cmp_bv_with_rank(v1: BoundVersion, r1: u8, v2: BoundVersion, r2: u8) -> Ordering {
+    let c: Ordering = bv_cmp(v1, v2)
+    if c != .Equal {
+        return c
+    }
+    if r1 < r2 { .Less } else if r1 > r2 { .Greater } else { .Equal }
+}
+
+/// Total preorder comparison between two interval endpoints.
+priv fn bound_cmp(a: Bound, b: Bound) -> Ordering {
+    match (a, b) {
+        (.LowerUnbounded, .LowerUnbounded) => .Equal,
+        (.UpperUnbounded, .UpperUnbounded) => .Equal,
+        (.UpperUnbounded, _) => .Greater,
+        (_, .LowerUnbounded) => .Greater,
+        (.LowerUnbounded, _) => .Less,
+        (_, .UpperUnbounded) => .Less,
+        (.UpperExcluding(v1), .UpperExcluding(v2)) => bv_cmp(v1, v2),
+        (.UpperExcluding(v1), .LowerIncluding(v2)) => cmp_bv_with_rank(v1, 0u8, v2, 1u8),
+        (.UpperExcluding(v1), .UpperIncluding(v2)) => cmp_bv_with_rank(v1, 0u8, v2, 1u8),
+        (.UpperExcluding(v1), .LowerExcluding(v2)) => cmp_bv_with_rank(v1, 0u8, v2, 2u8),
+        (.LowerIncluding(v1), .UpperExcluding(v2)) => cmp_bv_with_rank(v1, 1u8, v2, 0u8),
+        (.LowerIncluding(v1), .LowerIncluding(v2)) => bv_cmp(v1, v2),
+        (.LowerIncluding(v1), .UpperIncluding(v2)) => bv_cmp(v1, v2),
+        (.LowerIncluding(v1), .LowerExcluding(v2)) => cmp_bv_with_rank(v1, 1u8, v2, 2u8),
+        (.UpperIncluding(v1), .UpperExcluding(v2)) => cmp_bv_with_rank(v1, 1u8, v2, 0u8),
+        (.UpperIncluding(v1), .LowerIncluding(v2)) => bv_cmp(v1, v2),
+        (.UpperIncluding(v1), .UpperIncluding(v2)) => bv_cmp(v1, v2),
+        (.UpperIncluding(v1), .LowerExcluding(v2)) => cmp_bv_with_rank(v1, 1u8, v2, 2u8),
+        (.LowerExcluding(v1), .UpperExcluding(v2)) => cmp_bv_with_rank(v1, 2u8, v2, 0u8),
+        (.LowerExcluding(v1), .LowerIncluding(v2)) => cmp_bv_with_rank(v1, 2u8, v2, 1u8),
+        (.LowerExcluding(v1), .UpperIncluding(v2)) => cmp_bv_with_rank(v1, 2u8, v2, 1u8),
+        (.LowerExcluding(v1), .LowerExcluding(v2)) => bv_cmp(v1, v2),
+    }
+}
+
+priv fn bound_eq_exact(a: Bound, b: Bound) -> bool {
+    match (a, b) {
+        (.LowerUnbounded, .LowerUnbounded) => true,
+        (.UpperUnbounded, .UpperUnbounded) => true,
+        (.LowerIncluding(v1), .LowerIncluding(v2)) => bv_eq(v1, v2),
+        (.LowerExcluding(v1), .LowerExcluding(v2)) => bv_eq(v1, v2),
+        (.UpperIncluding(v1), .UpperIncluding(v2)) => bv_eq(v1, v2),
+        (.UpperExcluding(v1), .UpperExcluding(v2)) => bv_eq(v1, v2),
+        _ => false,
+    }
+}
+
+priv fn bound_hash(b: Bound) -> u64 {
+    match b {
+        .LowerUnbounded => fnv_mix_u64(std.hash.FNV_BASIS, 0u64),
+        .UpperUnbounded => fnv_mix_u64(std.hash.FNV_BASIS, 1u64),
+        .LowerIncluding(v) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 2u64), bv_hash(v)),
+        .LowerExcluding(v) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 3u64), bv_hash(v)),
+        .UpperIncluding(v) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 4u64), bv_hash(v)),
+        .UpperExcluding(v) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 5u64), bv_hash(v)),
+    }
+}
+
+/// A single normalized non-empty `[lower, upper]` interval representing a comparator set.
+priv struct BoundSet {
+    priv lower: Bound
+    priv upper: Bound
+}
+
+/// Constructs a valid non-empty `BoundSet`, returning `.None` if `lower > upper` or excluded-equal.
+@inline
+priv fn bs_new(move lower: Bound, move upper: Bound) -> Option<BoundSet> {
+    let c: Ordering = bound_cmp(lower, upper)
+    match c {
+        .Less => .Some(BoundSet { lower: move lower, upper: move upper }),
+        .Equal => {
+            if lower is .LowerIncluding(_) && upper is .UpperIncluding(_) {
+                .Some(BoundSet { lower: move lower, upper: move upper })
+            } else {
+                .None
+            }
+        }
+        .Greater => .None,
+    }
+}
+
+@inline
+priv fn bs_any() -> BoundSet {
+    BoundSet { lower: .LowerUnbounded, upper: .UpperUnbounded }
+}
+
+@inline
+priv fn bs_at_least(move lower: Bound) -> Option<BoundSet> {
+    bs_new(move lower, .UpperUnbounded)
+}
+
+@inline
+priv fn bs_at_most(move upper: Bound) -> Option<BoundSet> {
+    bs_new(.LowerUnbounded, move upper)
+}
+
+@inline
+priv fn bs_exact(move v: BoundVersion) -> Option<BoundSet> {
+    let v2: BoundVersion = bv_clone(v)
+    bs_new(.LowerIncluding(move v), .UpperIncluding(move v2))
+}
+
+priv fn bs_clone(bs: BoundSet) -> BoundSet {
+    BoundSet { lower: bound_clone(bs.lower), upper: bound_clone(bs.upper) }
+}
+
+priv fn bs_eq(a: BoundSet, b: BoundSet) -> bool {
+    bound_eq_exact(a.lower, b.lower) && bound_eq_exact(a.upper, b.upper)
+}
+
+priv fn bs_hash(bs: BoundSet) -> u64 {
+    fnv_mix_u64(bound_hash(bs.lower), bound_hash(bs.upper))
+}
+
+/// Evaluates whether `version` satisfies this interval, applying npm's exact pre-release rule:
+/// a pre-release version only satisfies a comparator set if at least one bound has a pre-release
+/// tag on the same `(major, minor, patch)` tuple.
+@inline
+priv fn bs_satisfies(bs: BoundSet, version: Version) -> bool {
+    let lower_ok: bool = match bs.lower {
+        .LowerIncluding(lv) => bv_cmp_version(lv, version) != .Greater,
+        .LowerExcluding(lv) => bv_cmp_version(lv, version) == .Less,
+        .LowerUnbounded => true,
+        _ => false,
+    }
+    if !lower_ok {
+        return false
+    }
+
+    let upper_ok: bool = match bs.upper {
+        .UpperIncluding(uv) => bv_cmp_version(uv, version) != .Less,
+        .UpperExcluding(uv) => bv_cmp_version(uv, version) == .Greater,
+        .UpperUnbounded => true,
+        _ => false,
+    }
+    if !upper_ok {
+        return false
+    }
+
+    if version.is_prerelease() {
+        let lower_match: bool = match bs.lower {
+            .LowerIncluding(lv) => {
+                bv_is_prerelease(lv)
+                    && version.major == lv.major
+                    && version.minor == lv.minor
+                    && version.patch == lv.patch
+            }
+            .LowerExcluding(lv) => {
+                bv_is_prerelease(lv)
+                    && version.major == lv.major
+                    && version.minor == lv.minor
+                    && version.patch == lv.patch
+            }
+            _ => false,
+        }
+        if lower_match {
+            return true
+        }
+        let upper_match: bool = match bs.upper {
+            .UpperIncluding(uv) => {
+                bv_is_prerelease(uv)
+                    && version.major == uv.major
+                    && version.minor == uv.minor
+                    && version.patch == uv.patch
+            }
+            .UpperExcluding(uv) => {
+                bv_is_prerelease(uv)
+                    && version.major == uv.major
+                    && version.minor == uv.minor
+                    && version.patch == uv.patch
+            }
+            _ => false,
+        }
+        return upper_match
+    }
+
+    true
+}
+
+/// Evaluates whether a `BoundVersion` satisfies this interval (used by zero-alloc `satisfies_str`).
+@inline
+priv fn bs_satisfies_bv(bs: BoundSet, bv: BoundVersion) -> bool {
+    let lower_ok: bool = match bs.lower {
+        .LowerIncluding(lv) => bv_cmp(lv, bv) != .Greater,
+        .LowerExcluding(lv) => bv_cmp(lv, bv) == .Less,
+        .LowerUnbounded => true,
+        _ => false,
+    }
+    if !lower_ok {
+        return false
+    }
+
+    let upper_ok: bool = match bs.upper {
+        .UpperIncluding(uv) => bv_cmp(uv, bv) != .Less,
+        .UpperExcluding(uv) => bv_cmp(uv, bv) == .Greater,
+        .UpperUnbounded => true,
+        _ => false,
+    }
+    if !upper_ok {
+        return false
+    }
+
+    if bv_is_prerelease(bv) {
+        let lower_match: bool = match bs.lower {
+            .LowerIncluding(lv) => {
+                bv_is_prerelease(lv)
+                    && bv.major == lv.major
+                    && bv.minor == lv.minor
+                    && bv.patch == lv.patch
+            }
+            .LowerExcluding(lv) => {
+                bv_is_prerelease(lv)
+                    && bv.major == lv.major
+                    && bv.minor == lv.minor
+                    && bv.patch == lv.patch
+            }
+            _ => false,
+        }
+        if lower_match {
+            return true
+        }
+        let upper_match: bool = match bs.upper {
+            .UpperIncluding(uv) => {
+                bv_is_prerelease(uv)
+                    && bv.major == uv.major
+                    && bv.minor == uv.minor
+                    && bv.patch == uv.patch
+            }
+            .UpperExcluding(uv) => {
+                bv_is_prerelease(uv)
+                    && bv.major == uv.major
+                    && bv.minor == uv.minor
+                    && bv.patch == uv.patch
+            }
+            _ => false,
+        }
+        return upper_match
+    }
+
+    true
+}
+
+/// Fast-path evaluation for a non-prerelease `SimpleVersion` (skips all pre-release checks).
+@inline
+priv fn bs_satisfies_simple(bs: BoundSet, sv: SimpleVersion) -> bool {
+    let lower_ok: bool = match bs.lower {
+        .LowerIncluding(lv) => bv_cmp_simple(lv, sv) != .Greater,
+        .LowerExcluding(lv) => bv_cmp_simple(lv, sv) == .Less,
+        .LowerUnbounded => true,
+        _ => false,
+    }
+    if !lower_ok {
+        return false
+    }
+    match bs.upper {
+        .UpperIncluding(uv) => bv_cmp_simple(uv, sv) != .Less,
+        .UpperExcluding(uv) => bv_cmp_simple(uv, sv) == .Greater,
+        .UpperUnbounded => true,
+        _ => false,
+    }
+}
+
+@inline
+priv fn bs_allows_all(a: BoundSet, b: BoundSet) -> bool {
+    bound_cmp(a.lower, b.lower) != .Greater && bound_cmp(b.upper, a.upper) != .Greater
+}
+
+@inline
+priv fn bs_allows_any(a: BoundSet, b: BoundSet) -> bool {
+    bound_cmp(b.upper, a.lower) != .Less && bound_cmp(a.upper, b.lower) != .Less
+}
+
+@inline
+priv fn bs_intersect(a: BoundSet, b: BoundSet) -> Option<BoundSet> {
+    let lower: Bound = if bound_cmp(a.lower, b.lower) == .Greater {
+        bound_clone(a.lower)
+    } else {
+        bound_clone(b.lower)
+    }
+    let upper: Bound = if bound_cmp(a.upper, b.upper) == .Less {
+        bound_clone(a.upper)
+    } else {
+        bound_clone(b.upper)
+    }
+    bs_new(move lower, move upper)
+}
+
+/// Appends the set-difference `a \ b` (0, 1, or 2 intervals) into `out`.
+priv fn bs_difference_into(a: BoundSet, b: BoundSet, mut out: Vec<BoundSet>) {
+    let ov: Option<BoundSet> = bs_intersect(a, b)
+    if ov is .None {
+        out.push(bs_clone(a))
+        return
+    }
+    let .Some(overlap) = move ov else { return }
+    if bs_eq(overlap, a) {
+        return
+    }
+    let has_left: bool = bound_cmp(a.lower, overlap.lower) == .Less
+    let has_right: bool = bound_cmp(overlap.upper, a.upper) == .Less
+    if has_left {
+        let left_opt: Option<BoundSet> = bs_new(bound_clone(a.lower), bound_flip_to_upper(overlap.lower))
+        if left_opt is .Some(lbs) {
+            out.push(move lbs)
+        }
+    }
+    if has_right {
+        let right_opt: Option<BoundSet> = bs_new(bound_flip_to_lower(overlap.upper), bound_clone(a.upper))
+        if right_opt is .Some(rbs) {
+            out.push(move rbs)
+        }
+    }
+}
+
+/// Computes the minimum version satisfying this single `BoundSet`, if any exists.
+priv fn bs_min_version(bs: BoundSet) -> Option<Version> {
+    match bs.lower {
+        .LowerIncluding(lv) => {
+            let cand: Version = bv_to_version(lv)
+            if bs_satisfies(bs, cand) { .Some(move cand) } else { .None }
+        }
+        .LowerExcluding(lv) => {
+            let cand: Version = bv_to_version(lv)
+            if cand.is_prerelease() {
+                cand.pre_release.push(.Numeric(0u64))
+            } else {
+                if cand.patch == std.u64.MAX {
+                    return .None
+                }
+                cand.patch = cand.patch + 1u64
+            }
+            if bs_satisfies(bs, cand) { .Some(move cand) } else { .None }
+        }
+        .LowerUnbounded => {
+            let zero: Version = Version.new(0u64, 0u64, 0u64)
+            if bs_satisfies(bs, zero) {
+                return .Some(move zero)
+            }
+            let zero_pre: Version = Version.from_tuple4(0u64, 0u64, 0u64, 0u64)
+            if bs_satisfies(bs, zero_pre) {
+                return .Some(move zero_pre)
+            }
+            .None
+        }
+        _ => .None,
+    }
+}
+
+/// Formats this `BoundSet` identically to `node-semver 2.2.0`'s `BoundSet::fmt`.
+priv fn bs_push_to_str(bs: BoundSet, mut s: str) {
+    match (bs.lower, bs.upper) {
+        (.LowerUnbounded, .UpperUnbounded) => s.push("*"),
+        (.LowerUnbounded, .UpperIncluding(v)) => {
+            s.push("<=")
+            bv_push_to_str(v, mut s)
+        }
+        (.LowerUnbounded, .UpperExcluding(v)) => {
+            s.push("<")
+            bv_push_to_str(v, mut s)
+        }
+        (.LowerIncluding(v), .UpperUnbounded) => {
+            s.push(">=")
+            bv_push_to_str(v, mut s)
+        }
+        (.LowerExcluding(v), .UpperUnbounded) => {
+            s.push(">")
+            bv_push_to_str(v, mut s)
+        }
+        (.LowerIncluding(v1), .UpperIncluding(v2)) => {
+            if bv_eq(v1, v2) {
+                bv_push_to_str(v1, mut s)
+            } else {
+                s.push(">=")
+                bv_push_to_str(v1, mut s)
+                s.push(" <=")
+                bv_push_to_str(v2, mut s)
+            }
+        }
+        (.LowerIncluding(v1), .UpperExcluding(v2)) => {
+            s.push(">=")
+            bv_push_to_str(v1, mut s)
+            s.push(" <")
+            bv_push_to_str(v2, mut s)
+        }
+        (.LowerExcluding(v1), .UpperIncluding(v2)) => {
+            s.push(">")
+            bv_push_to_str(v1, mut s)
+            s.push(" <=")
+            bv_push_to_str(v2, mut s)
+        }
+        (.LowerExcluding(v1), .UpperExcluding(v2)) => {
+            s.push(">")
+            bv_push_to_str(v1, mut s)
+            s.push(" <")
+            bv_push_to_str(v2, mut s)
+        }
+        _ => (),
+    }
+}

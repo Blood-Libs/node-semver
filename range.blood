@@ -1,0 +1,1004 @@
+/// npm / Node.js SemVer `Range` parser, evaluator, set algebra (`allows_all`, `allows_any`,
+/// `intersect`, `difference`), `min_version`, `max_satisfying`, and zero-alloc `satisfies_str`.
+namespace node_semver
+
+/// A normalized npm / Node.js SemVer range represented as a non-empty union (`||`) of
+/// compact `[lower, upper]` intervals (`BoundSet`).
+///
+/// Single-comparator-set ranges (caret `^`, tilde `~`, hyphen `A - B`, X-ranges, primitives,
+/// exact pins, and space-separated conjunctions) store their interval inline in `first` with
+/// an empty `rest` (`[]`), requiring **zero heap allocations** for both parsing and evaluation.
+pub struct Range {
+    priv first: BoundSet
+    priv rest: Vec<BoundSet>
+}
+
+/// Creates a range matching any release version (`"*"` / unbounded interval).
+@inline
+pub fn Range.any() -> Range {
+    Range { first: bs_any(), rest: [] }
+}
+
+/// Number of normalized comparator-set intervals (`||` branches) in this range.
+@inline
+pub fn Range.len(r: Range) -> u64 {
+    1u64 + r.rest.len()
+}
+
+/// Returns true iff `version` satisfies this range.
+@inline
+pub fn Range.satisfies(r: Range, version: Version) -> bool {
+    if bs_satisfies(r.first, version) {
+        return true
+    }
+    let n: u64 = r.rest.len()
+    let i: u64 = 0u64
+    while i < n {
+        if bs_satisfies(r.rest[i], version) {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+/// Fast-path evaluation for a `@derive(Copy)` non-prerelease `SimpleVersion` (zero allocations).
+@inline
+pub fn Range.satisfies_simple(r: Range, sv: SimpleVersion) -> bool {
+    if bs_satisfies_simple(r.first, sv) {
+        return true
+    }
+    let n: u64 = r.rest.len()
+    let i: u64 = 0u64
+    while i < n {
+        if bs_satisfies_simple(r.rest[i], sv) {
+            return true
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+/// Returns true iff at least one comparator set of `r` is a superset of at least one
+/// comparator set of `other` (matching `node-semver 2.2.0`'s `Range::allows_all`).
+pub fn Range.allows_all(r: Range, other: Range) -> bool {
+    let rlen: u64 = 1u64 + r.rest.len()
+    let olen: u64 = 1u64 + other.rest.len()
+    let i: u64 = 0u64
+    while i < rlen {
+        let j: u64 = 0u64
+        while j < olen {
+            let ok: bool = if i == 0u64 {
+                if j == 0u64 {
+                    bs_allows_all(r.first, other.first)
+                } else {
+                    bs_allows_all(r.first, other.rest[j - 1u64])
+                }
+            } else {
+                if j == 0u64 {
+                    bs_allows_all(r.rest[i - 1u64], other.first)
+                } else {
+                    bs_allows_all(r.rest[i - 1u64], other.rest[j - 1u64])
+                }
+            }
+            if ok {
+                return true
+            }
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+/// Returns true iff `r` and `other` have non-empty overlap.
+pub fn Range.allows_any(r: Range, other: Range) -> bool {
+    let rlen: u64 = 1u64 + r.rest.len()
+    let olen: u64 = 1u64 + other.rest.len()
+    let i: u64 = 0u64
+    while i < rlen {
+        let j: u64 = 0u64
+        while j < olen {
+            let ok: bool = if i == 0u64 {
+                if j == 0u64 {
+                    bs_allows_any(r.first, other.first)
+                } else {
+                    bs_allows_any(r.first, other.rest[j - 1u64])
+                }
+            } else {
+                if j == 0u64 {
+                    bs_allows_any(r.rest[i - 1u64], other.first)
+                } else {
+                    bs_allows_any(r.rest[i - 1u64], other.rest[j - 1u64])
+                }
+            }
+            if ok {
+                return true
+            }
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+/// Returns the set-intersection of `r` and `other`, or `.None` if disjoint.
+/// Single-interval intersections execute with zero heap allocations.
+pub fn Range.intersect(r: Range, other: Range) -> Option<Range> {
+    if r.rest.is_empty() && other.rest.is_empty() {
+        let hit: Option<BoundSet> = bs_intersect(r.first, other.first)
+        if hit is .Some(bs) {
+            return .Some(Range { first: move bs, rest: [] })
+        }
+        return .None
+    }
+
+    let has_first: bool = false
+    let first: BoundSet = bs_any()
+    let rest: Vec<BoundSet> = []
+    let rlen: u64 = 1u64 + r.rest.len()
+    let olen: u64 = 1u64 + other.rest.len()
+    let i: u64 = 0u64
+    while i < rlen {
+        let j: u64 = 0u64
+        while j < olen {
+            let hit: Option<BoundSet> = if i == 0u64 {
+                if j == 0u64 {
+                    bs_intersect(r.first, other.first)
+                } else {
+                    bs_intersect(r.first, other.rest[j - 1u64])
+                }
+            } else {
+                if j == 0u64 {
+                    bs_intersect(r.rest[i - 1u64], other.first)
+                } else {
+                    bs_intersect(r.rest[i - 1u64], other.rest[j - 1u64])
+                }
+            }
+            if hit is .Some(bs) {
+                if !has_first {
+                    first = move bs
+                    has_first = true
+                } else {
+                    rest.push(move bs)
+                }
+            }
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+
+    if !has_first {
+        .None
+    } else {
+        .Some(Range { first: move first, rest: move rest })
+    }
+}
+
+/// Returns the set-difference `r \ other`, or `.None` if empty.
+pub fn Range.difference(r: Range, other: Range) -> Option<Range> {
+    let out: Vec<BoundSet> = []
+    let rlen: u64 = 1u64 + r.rest.len()
+    let olen: u64 = 1u64 + other.rest.len()
+    let i: u64 = 0u64
+    while i < rlen {
+        let j: u64 = 0u64
+        while j < olen {
+            if i == 0u64 {
+                if j == 0u64 {
+                    bs_difference_into(r.first, other.first, mut out)
+                } else {
+                    bs_difference_into(r.first, other.rest[j - 1u64], mut out)
+                }
+            } else {
+                if j == 0u64 {
+                    bs_difference_into(r.rest[i - 1u64], other.first, mut out)
+                } else {
+                    bs_difference_into(r.rest[i - 1u64], other.rest[j - 1u64], mut out)
+                }
+            }
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+
+    if out.is_empty() {
+        return .None
+    }
+    let first: BoundSet = bs_clone(out[0u64])
+    let rest: Vec<BoundSet> = []
+    let k: u64 = 1u64
+    while k < out.len() {
+        rest.push(bs_clone(out[k]))
+        k = k + 1u64
+    }
+    .Some(Range { first: move first, rest: move rest })
+}
+
+/// Returns the minimum `Version` that satisfies this range, or `.None` if none exists.
+pub fn Range.min_version(r: Range) -> Option<Version> {
+    let best: Option<Version> = bs_min_version(r.first)
+    let n: u64 = r.rest.len()
+    let i: u64 = 0u64
+    while i < n {
+        let cand_opt: Option<Version> = bs_min_version(r.rest[i])
+        if cand_opt is .Some(cand) {
+            if best is .Some(cur) {
+                if std.Ord.cmp(cand, cur) == .Less {
+                    best = .Some(move cand)
+                }
+            } else {
+                best = .Some(move cand)
+            }
+        }
+        i = i + 1u64
+    }
+    best
+}
+
+/// Returns the index of the highest-precedence version in `versions` satisfying `r`,
+/// with zero heap allocations.
+pub fn Range.max_satisfying_index(r: Range, versions: [Version]) -> Option<u64> {
+    let best_idx: Option<u64> = .None
+    let n: u64 = versions.len()
+    let i: u64 = 0u64
+    while i < n {
+        if r.satisfies(versions[i]) {
+            if best_idx is .Some(bi) {
+                if std.Ord.cmp(versions[i], versions[bi]) == .Greater {
+                    best_idx = .Some(i)
+                }
+            } else {
+                best_idx = .Some(i)
+            }
+        }
+        i = i + 1u64
+    }
+    best_idx
+}
+
+/// Returns the highest-precedence `Version` in `versions` satisfying `r`, or `.None`.
+pub fn Range.max_satisfying(r: Range, versions: [Version]) -> Option<Version> {
+    let idx: Option<u64> = r.max_satisfying_index(versions)
+    if idx is .Some(i) {
+        .Some(versions[i].clone())
+    } else {
+        .None
+    }
+}
+
+/// Appends the normalized string form of `r` (joining intervals with `"||"`) onto `s`.
+pub fn Range.push_to_str(r: Range, mut s: str) {
+    bs_push_to_str(r.first, mut s)
+    let n: u64 = r.rest.len()
+    let i: u64 = 0u64
+    while i < n {
+        s.push("||")
+        bs_push_to_str(r.rest[i], mut s)
+        i = i + 1u64
+    }
+}
+
+/// Formats `r` identically to `node-semver 2.2.0`'s `Range::fmt`.
+pub fn Range.to_string(r: Range) -> str {
+    let s: str = ""
+    r.push_to_str(mut s)
+    s
+}
+
+impl std.Eq for Range {
+    fn eq(a: Self, b: Self) -> bool {
+        if !bs_eq(a.first, b.first) {
+            return false
+        }
+        let n: u64 = a.rest.len()
+        if n != b.rest.len() {
+            return false
+        }
+        let i: u64 = 0u64
+        while i < n {
+            if !bs_eq(a.rest[i], b.rest[i]) {
+                return false
+            }
+            i = i + 1u64
+        }
+        true
+    }
+}
+
+impl std.Hash for Range {
+    fn hash(r: Self) -> u64 {
+        let h: u64 = fnv_mix_u64(std.hash.FNV_BASIS, 1u64 + r.rest.len())
+        h = fnv_mix_u64(h, bs_hash(r.first))
+        let n: u64 = r.rest.len()
+        let i: u64 = 0u64
+        while i < n {
+            h = fnv_mix_u64(h, bs_hash(r.rest[i]))
+            i = i + 1u64
+        }
+        h
+    }
+}
+
+impl std.Show for Range {
+    fn show(r: Self, mut s: str) {
+        r.push_to_str(mut s)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Recursive-descent byte-level Range parser (100% parity with node-semver 2.2.0)
+// ---------------------------------------------------------------------------
+
+priv struct PartialParsed {
+    priv major: Option<u64>
+    priv minor: Option<u64>
+    priv patch: Option<u64>
+    priv pre: PreCompact
+    priv build: Vec<Identifier>
+    priv next: u64
+}
+
+@inline
+priv fn partial_into_bv(move p: PartialParsed) -> BoundVersion {
+    BoundVersion {
+        major: p.major ?? 0u64,
+        minor: p.minor ?? 0u64,
+        patch: p.patch ?? 0u64,
+        pre: move p.pre,
+        build: move p.build,
+    }
+}
+
+/// Returns true iff `pos` sits at a comparator boundary: `space1`, `"||"`, or EOF.
+@inline
+priv fn is_token_end(b: [u8], pos: u64) -> bool {
+    let n: u64 = b.len()
+    if pos >= n {
+        return true
+    }
+    let c: u8 = b[pos]
+    if c == 32u8 || c == 9u8 {
+        return true
+    }
+    c == 124u8 && pos + 1u64 < n && b[pos + 1u64] == 124u8
+}
+
+/// Skips horizontal whitespace (`' '` / `'\t'`).
+@inline
+priv fn skip_hws(b: [u8], start: u64) -> u64 {
+    let n: u64 = b.len()
+    let p: u64 = start
+    while p < n && is_hws(b[p]) {
+        p = p + 1u64
+    }
+    p
+}
+
+/// Parses a single `component`: `'x' | 'X' | '*'` -> `None`, or decimal `number` -> `Some(u64)`.
+@derive(Copy)
+priv enum CompScan {
+    Wild { priv next: u64 },
+    Num { priv val: u64, priv next: u64 },
+    Fail,
+}
+
+@inline
+priv fn scan_component(b: [u8], pos: u64) -> CompScan {
+    let n: u64 = b.len()
+    if pos >= n {
+        return .Fail
+    }
+    let c: u8 = b[pos]
+    if c == 120u8 || c == 88u8 || c == 42u8 {
+        return .Wild { next: pos + 1u64 }
+    }
+    match scan_number(b, pos) {
+        .Ok { val, next } => .Num { val, next },
+        _ => .Fail,
+    }
+}
+
+/// Parses `extras` into compact `(PreCompact, Vec<Identifier>)` directly from bytes.
+priv struct CompactExtrasParsed {
+    priv pre: PreCompact
+    priv build: Vec<Identifier>
+    priv next: u64
+}
+
+priv fn parse_compact_extras(b: [u8], pos: u64) -> CompactExtrasParsed {
+    let n: u64 = b.len()
+    if pos >= n {
+        return CompactExtrasParsed { pre: .None, build: [], next: pos }
+    }
+    let pre_res: Option<PreCompactParsed> = parse_pre_compact(b, pos)
+    if pre_res is .Some(pr) {
+        let p1: u64 = pr.next
+        if p1 < n && b[p1] == 43u8 {
+            let build_res: Option<IdentListParsed> = parse_ident_list(b, p1 + 1u64)
+            if build_res is .Some(br) {
+                return CompactExtrasParsed {
+                    pre: move pr.pre,
+                    build: move br.items,
+                    next: br.next,
+                }
+            }
+        }
+        return CompactExtrasParsed { pre: move pr.pre, build: [], next: p1 }
+    }
+    if b[pos] == 43u8 {
+        let build_res: Option<IdentListParsed> = parse_ident_list(b, pos + 1u64)
+        if build_res is .Some(br) {
+            return CompactExtrasParsed { pre: .None, build: move br.items, next: br.next }
+        }
+    }
+    CompactExtrasParsed { pre: .None, build: [], next: pos }
+}
+
+/// Parses `partial_version`: `opt("v") space0 component ('.' component ('.' component extras?)?)?`.
+/// Matches `node-semver 2.2.0`'s `partial_version` line-for-line.
+priv fn parse_partial_version(b: [u8], start: u64) -> Option<PartialParsed> {
+    let n: u64 = b.len()
+    let pos: u64 = start
+    // Upstream range.rs line 867 matches lowercase "v" only.
+    if pos < n && b[pos] == 118u8 {
+        pos = pos + 1u64
+    }
+    pos = skip_hws(b, pos)
+
+    let major: Option<u64> = match scan_component(b, pos) {
+        .Wild { next } => {
+            pos = next
+            .None
+        }
+        .Num { val, next } => {
+            pos = next
+            .Some(val)
+        }
+        .Fail => return .None,
+    }
+
+    let minor: Option<u64> = .None
+    if pos < n && b[pos] == 46u8 {
+        match scan_component(b, pos + 1u64) {
+            .Wild { next } => {
+                pos = next
+                minor = .None
+            }
+            .Num { val, next } => {
+                pos = next
+                minor = .Some(val)
+            }
+            .Fail => (),
+        }
+    }
+
+    let has_patch_slot: bool = false
+    let patch: Option<u64> = .None
+    if pos < n && b[pos] == 46u8 {
+        match scan_component(b, pos + 1u64) {
+            .Wild { next } => {
+                pos = next
+                has_patch_slot = true
+                patch = .None
+            }
+            .Num { val, next } => {
+                pos = next
+                has_patch_slot = true
+                patch = .Some(val)
+            }
+            .Fail => (),
+        }
+    }
+
+    if has_patch_slot && pos < n {
+        let ext: CompactExtrasParsed = parse_compact_extras(b, pos)
+        return .Some(PartialParsed {
+            major,
+            minor,
+            patch,
+            pre: move ext.pre,
+            build: move ext.build,
+            next: ext.next,
+        })
+    }
+
+    .Some(PartialParsed {
+        major,
+        minor,
+        patch,
+        pre: .None,
+        build: [],
+        next: pos,
+    })
+}
+
+priv struct SimpleParsed {
+    priv bound: Option<BoundSet>
+    priv next: u64
+}
+
+/// Tries to parse `hyphen`: `opt(partial_version) space1 "-" space1 partial_version` ending at token boundary.
+priv fn try_parse_hyphen(b: [u8], start: u64) -> Option<SimpleParsed> {
+    let n: u64 = b.len()
+    let lower_opt: Option<PartialParsed> = parse_partial_version(b, start)
+    let pos: u64 = match lower_opt {
+        .Some(lp) => lp.next,
+        .None => start,
+    }
+    if pos >= n || !is_hws(b[pos]) {
+        return .None
+    }
+    pos = skip_hws(b, pos)
+    if pos >= n || b[pos] != 45u8 {
+        return .None
+    }
+    pos = pos + 1u64
+    if pos >= n || !is_hws(b[pos]) {
+        return .None
+    }
+    pos = skip_hws(b, pos)
+    let upper_opt: Option<PartialParsed> = parse_partial_version(b, pos)
+    let .Some(up) = move upper_opt else { return .None }
+    let end_pos: u64 = up.next
+    if !is_token_end(b, end_pos) {
+        return .None
+    }
+
+    let upper_bound: Bound = match (up.major, up.minor, up.patch) {
+        (.None, .None, .None) => .UpperExcluding(bv_zero_pre(0u64, 0u64, 0u64)),
+        (.Some(maj), .None, .None) => .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+        (.Some(maj), .Some(min), .None) => .UpperExcluding(bv_zero_pre(maj, min + 1u64, 0u64)),
+        _ => .UpperIncluding(partial_into_bv(move up)),
+    }
+
+    let bs: Option<BoundSet> = match move lower_opt {
+        .Some(lp) => bs_new(.LowerIncluding(partial_into_bv(move lp)), move upper_bound),
+        .None => bs_at_most(move upper_bound),
+    }
+
+    .Some(SimpleParsed { bound: move bs, next: end_pos })
+}
+
+/// Tries to parse `primitive`: `(">=" | ">" | "=" | "<=" | "<") space0 partial_version` ending at token boundary.
+priv fn try_parse_primitive(b: [u8], start: u64) -> Option<SimpleParsed> {
+    let n: u64 = b.len()
+    if start >= n {
+        return .None
+    }
+    let c0: u8 = b[start]
+    let op: u8 = 0u8
+    let pos: u64 = start
+    if c0 == 62u8 {
+        if start + 1u64 < n && b[start + 1u64] == 61u8 {
+            op = 1u8
+            pos = start + 2u64
+        } else {
+            op = 2u8
+            pos = start + 1u64
+        }
+    } else if c0 == 61u8 {
+        op = 3u8
+        pos = start + 1u64
+    } else if c0 == 60u8 {
+        if start + 1u64 < n && b[start + 1u64] == 61u8 {
+            op = 4u8
+            pos = start + 2u64
+        } else {
+            op = 5u8
+            pos = start + 1u64
+        }
+    } else {
+        return .None
+    }
+
+    pos = skip_hws(b, pos)
+    let p_opt: Option<PartialParsed> = parse_partial_version(b, pos)
+    let .Some(p) = move p_opt else { return .None }
+    let end_pos: u64 = p.next
+    if !is_token_end(b, end_pos) {
+        return .None
+    }
+
+    let bs: Option<BoundSet> = if op == 1u8 {
+        bs_at_least(.LowerIncluding(partial_into_bv(move p)))
+    } else if op == 2u8 {
+        match (p.major, p.minor, p.patch) {
+            (.Some(maj), .Some(min), .None) => {
+                bs_at_least(.LowerIncluding(bv_plain(maj, min + 1u64, 0u64)))
+            }
+            (.Some(maj), .None, .None) => {
+                bs_at_least(.LowerIncluding(bv_plain(maj + 1u64, 0u64, 0u64)))
+            }
+            _ => bs_at_least(.LowerExcluding(partial_into_bv(move p))),
+        }
+    } else if op == 5u8 {
+        match (p.major, p.minor, p.patch) {
+            (.Some(maj), .Some(min), .None) => {
+                bs_at_most(.UpperExcluding(bv_zero_pre(maj, min, 0u64)))
+            }
+            _ => bs_at_most(.UpperExcluding(partial_into_bv(move p))),
+        }
+    } else if op == 4u8 {
+        match (p.major, p.minor, p.patch) {
+            (maj_o, min_o, .None) => {
+                bs_at_most(.UpperIncluding(bv_zero_pre(maj_o ?? 0u64, min_o ?? 0u64, 0u64)))
+            }
+            _ => bs_at_most(.UpperIncluding(partial_into_bv(move p))),
+        }
+    } else {
+        match (p.major, p.minor, p.patch) {
+            (.Some(maj), .Some(min), .Some(pat)) => {
+                bs_exact(bv_with_pre(maj, min, pat, move p.pre))
+            }
+            (.Some(maj), .Some(min), .None) => {
+                bs_new(
+                    .LowerIncluding(bv_plain(maj, min, 0u64)),
+                    .UpperExcluding(bv_zero_pre(maj, min + 1u64, 0u64)),
+                )
+            }
+            (.Some(maj), .None, _) => {
+                bs_new(
+                    .LowerIncluding(bv_plain(maj, 0u64, 0u64)),
+                    .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+                )
+            }
+            _ => bs_at_least(.LowerIncluding(bv_plain(0u64, 0u64, 0u64))),
+        }
+    }
+
+    .Some(SimpleParsed { bound: move bs, next: end_pos })
+}
+
+/// Tries to parse plain `partial` (`*`, `1`, `1.2`, `1.2.3`, `1.x`, etc.) ending at token boundary.
+priv fn try_parse_partial(b: [u8], start: u64) -> Option<SimpleParsed> {
+    let p_opt: Option<PartialParsed> = parse_partial_version(b, start)
+    let .Some(p) = move p_opt else { return .None }
+    let end_pos: u64 = p.next
+    if !is_token_end(b, end_pos) {
+        return .None
+    }
+
+    let bs: Option<BoundSet> = match (p.major, p.minor, p.patch) {
+        (.None, _, _) => bs_at_least(.LowerIncluding(bv_plain(0u64, 0u64, 0u64))),
+        (.Some(maj), .None, _) => {
+            bs_new(
+                .LowerIncluding(bv_plain(maj, 0u64, 0u64)),
+                .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+            )
+        }
+        (.Some(maj), .Some(min), .None) => {
+            bs_new(
+                .LowerIncluding(bv_plain(maj, min, 0u64)),
+                .UpperExcluding(bv_zero_pre(maj, min + 1u64, 0u64)),
+            )
+        }
+        _ => bs_exact(partial_into_bv(move p)),
+    }
+
+    .Some(SimpleParsed { bound: move bs, next: end_pos })
+}
+
+/// Tries to parse `tilde`: `"~" space0 opt(">") space0 partial_version` ending at token boundary.
+priv fn try_parse_tilde(b: [u8], start: u64) -> Option<SimpleParsed> {
+    let n: u64 = b.len()
+    if start >= n || b[start] != 126u8 {
+        return .None
+    }
+    let pos: u64 = skip_hws(b, start + 1u64)
+    let has_gt: bool = false
+    if pos < n && b[pos] == 62u8 {
+        has_gt = true
+        pos = skip_hws(b, pos + 1u64)
+    }
+    let p_opt: Option<PartialParsed> = parse_partial_version(b, pos)
+    let .Some(p) = move p_opt else { return .None }
+    let end_pos: u64 = p.next
+    if !is_token_end(b, end_pos) {
+        return .None
+    }
+
+    let bs: Option<BoundSet> = match (p.major, p.minor, p.patch) {
+        (.Some(maj), .None, .None) => {
+            bs_new(
+                .LowerIncluding(bv_plain(maj, 0u64, 0u64)),
+                .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+            )
+        }
+        (.Some(maj), .Some(min), .Some(pat)) => {
+            bs_new(
+                .LowerIncluding(bv_with_pre(maj, min, pat, move p.pre)),
+                .UpperExcluding(bv_zero_pre(maj, min + 1u64, 0u64)),
+            )
+        }
+        (.Some(maj), .Some(min), .None) => {
+            let lower_v: BoundVersion = if has_gt {
+                bv_with_pre(maj, min, 0u64, move p.pre)
+            } else {
+                bv_plain(maj, min, 0u64)
+            }
+            bs_new(
+                .LowerIncluding(move lower_v),
+                .UpperExcluding(bv_zero_pre(maj, min + 1u64, 0u64)),
+            )
+        }
+        _ => .None,
+    }
+
+    .Some(SimpleParsed { bound: move bs, next: end_pos })
+}
+
+/// Tries to parse `caret`: `"^" space0 partial_version` ending at token boundary.
+priv fn try_parse_caret(b: [u8], start: u64) -> Option<SimpleParsed> {
+    let n: u64 = b.len()
+    if start >= n || b[start] != 94u8 {
+        return .None
+    }
+    let pos: u64 = skip_hws(b, start + 1u64)
+    let p_opt: Option<PartialParsed> = parse_partial_version(b, pos)
+    let .Some(p) = move p_opt else { return .None }
+    let end_pos: u64 = p.next
+    if !is_token_end(b, end_pos) {
+        return .None
+    }
+
+    let bs: Option<BoundSet> = match (p.major, p.minor, p.patch) {
+        (.Some(0u64), .None, .None) => {
+            bs_at_most(.UpperExcluding(bv_zero_pre(1u64, 0u64, 0u64)))
+        }
+        (.Some(0u64), .Some(min), .None) => {
+            bs_new(
+                .LowerIncluding(bv_plain(0u64, min, 0u64)),
+                .UpperExcluding(bv_zero_pre(0u64, min + 1u64, 0u64)),
+            )
+        }
+        (.Some(maj), .None, .None) => {
+            bs_new(
+                .LowerIncluding(bv_plain(maj, 0u64, 0u64)),
+                .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+            )
+        }
+        (.Some(maj), .Some(min), .None) => {
+            bs_new(
+                .LowerIncluding(bv_plain(maj, min, 0u64)),
+                .UpperExcluding(bv_zero_pre(maj + 1u64, 0u64, 0u64)),
+            )
+        }
+        (.Some(maj), .Some(min), .Some(pat)) => {
+            let upper_v: BoundVersion = if maj == 0u64 && min == 0u64 {
+                bv_zero_pre(0u64, 0u64, pat + 1u64)
+            } else if maj == 0u64 {
+                bv_zero_pre(0u64, min + 1u64, 0u64)
+            } else {
+                bv_zero_pre(maj + 1u64, 0u64, 0u64)
+            }
+            bs_new(
+                .LowerIncluding(bv_with_pre(maj, min, pat, move p.pre)),
+                .UpperExcluding(move upper_v),
+            )
+        }
+        _ => .None,
+    }
+
+    .Some(SimpleParsed { bound: move bs, next: end_pos })
+}
+
+/// Parses one `simple` token: `hyphen | primitive | partial | tilde | caret | garbage`.
+priv fn parse_simple(b: [u8], pos: u64) -> SimpleParsed {
+    let n: u64 = b.len()
+    if pos < n {
+        let c: u8 = b[pos]
+        if c == 94u8 {
+            if try_parse_caret(b, pos) is .Some(res) { return res }
+        } else if c == 126u8 {
+            if try_parse_tilde(b, pos) is .Some(res) { return res }
+        } else if c == 60u8 || c == 61u8 || c == 62u8 {
+            if try_parse_primitive(b, pos) is .Some(res) { return res }
+        } else {
+            if try_parse_hyphen(b, pos) is .Some(res) { return res }
+            if try_parse_partial(b, pos) is .Some(res) { return res }
+        }
+    }
+    let p: u64 = pos
+    while !is_token_end(b, p) {
+        p = p + 1u64
+    }
+    SimpleParsed { bound: .None, next: p }
+}
+
+/// Parses an npm / Node.js SemVer `Range` from raw bytes, matching `node-semver 2.2.0` verbatim.
+/// Single-comparator-set ranges allocate **zero** heap memory.
+pub fn Range.parse_bytes(b: [u8]) -> Range fails { SemverError } {
+    let n: u64 = b.len()
+    let pos: u64 = 0u64
+
+    let has_first: bool = false
+    let first: BoundSet = bs_any()
+    let rest: Vec<BoundSet> = []
+
+    while true {
+        let branch_has_last: bool = false
+
+        let sp0: SimpleParsed = parse_simple(b, pos)
+        pos = sp0.next
+        if sp0.bound is .Some(bs0) {
+            if !has_first {
+                first = move bs0
+                has_first = true
+            } else {
+                rest.push(move bs0)
+            }
+            branch_has_last = true
+        }
+
+        while pos < n && is_hws(b[pos]) {
+            pos = skip_hws(b, pos)
+            let sp: SimpleParsed = parse_simple(b, pos)
+            pos = sp.next
+            if sp.bound is .Some(bs) {
+                if !branch_has_last {
+                    if !has_first {
+                        first = move bs
+                        has_first = true
+                    } else {
+                        rest.push(move bs)
+                    }
+                    branch_has_last = true
+                } else if rest.is_empty() {
+                    let merged: Option<BoundSet> = bs_intersect(first, bs)
+                    if merged is .Some(m) {
+                        first = move m
+                    } else {
+                        rest.push(move bs)
+                    }
+                } else {
+                    let last_idx: u64 = rest.len() - 1u64
+                    let merged: Option<BoundSet> = bs_intersect(rest[last_idx], bs)
+                    if merged is .Some(m) {
+                        rest[last_idx] = move m
+                    } else {
+                        rest.push(move bs)
+                    }
+                }
+            }
+        }
+
+        if pos + 1u64 < n && b[pos] == 124u8 && b[pos + 1u64] == 124u8 {
+            pos = skip_hws(b, pos + 2u64)
+        } else {
+            break
+        }
+    }
+
+    if !has_first {
+        fail make_bytes_err(b, 0u64, .NoValidRanges)
+    }
+
+    Range { first: move first, rest: move rest }
+}
+
+/// Parses an npm / Node.js SemVer `Range` string (`^`, `~`, `~>`, hyphens, X-ranges,
+/// `<`, `<=`, `>`, `>=`, `=`, `||`, whitespace, and loose garbage skipping).
+@inline
+pub fn Range.parse(input: str) -> Range fails { SemverError } {
+    let b: [u8] = input
+    Range.parse_bytes(b)?
+}
+
+/// Internal zero-alloc parser for a `Version` directly into `BoundVersion` (for `satisfies_str`).
+priv fn parse_bound_version_bytes(b: [u8]) -> Option<BoundVersion> {
+    let n: u64 = b.len()
+    if n == 0u64 || n > MAX_LENGTH {
+        return .None
+    }
+    let pos: u64 = 0u64
+    if b[pos] == 118u8 || b[pos] == 86u8 {
+        pos = pos + 1u64
+    }
+    pos = skip_hws(b, pos)
+    let maj: u64 = match scan_number(b, pos) {
+        .Ok { val, next } => {
+            pos = next
+            val
+        }
+        _ => return .None,
+    }
+    if pos >= n || b[pos] != 46u8 { return .None }
+    pos = pos + 1u64
+    let min: u64 = match scan_number(b, pos) {
+        .Ok { val, next } => {
+            pos = next
+            val
+        }
+        _ => return .None,
+    }
+    if pos >= n || b[pos] != 46u8 { return .None }
+    pos = pos + 1u64
+    let pat: u64 = match scan_number(b, pos) {
+        .Ok { val, next } => {
+            pos = next
+            val
+        }
+        _ => return .None,
+    }
+    if pos == n {
+        return .Some(bv_plain(maj, min, pat))
+    }
+    let pre: PreCompact = .None
+    let pre_res: Option<PreCompactParsed> = parse_pre_compact(b, pos)
+    if pre_res is .Some(pr) {
+        pre = move pr.pre
+        pos = pr.next
+    }
+    if pos < n && b[pos] == 43u8 {
+        let bend: Option<u64> = validate_ident_list(b, pos + 1u64)
+        if bend is .Some(p2) {
+            pos = p2
+        }
+    }
+    if pos != n {
+        return .None
+    }
+    .Some(bv_with_pre(maj, min, pat, move pre))
+}
+
+/// Evaluates whether `version_str` satisfies `range_str` in a single streaming pass.
+///
+/// Allocates **zero heap memory** for any `range_str` (including arbitrary `||` unions!)
+/// and any plain or single-tag (`<= 23`-byte) pre-release `version_str`.
+/// Returns `false` if either `range_str` or `version_str` fails to parse.
+pub fn satisfies_str(range_str: str, version_str: str) -> bool {
+    let rb: [u8] = range_str
+    let vb: [u8] = version_str
+    let bv_opt: Option<BoundVersion> = parse_bound_version_bytes(vb)
+    let .Some(bv) = move bv_opt else { return false }
+
+    let n: u64 = rb.len()
+    let pos: u64 = 0u64
+
+    while true {
+        let has_cur: bool = false
+        let cur: BoundSet = bs_any()
+
+        let sp0: SimpleParsed = parse_simple(rb, pos)
+        pos = sp0.next
+        if sp0.bound is .Some(bs0) {
+            cur = move bs0
+            has_cur = true
+        }
+
+        while pos < n && is_hws(rb[pos]) {
+            pos = skip_hws(rb, pos)
+            let sp: SimpleParsed = parse_simple(rb, pos)
+            pos = sp.next
+            if sp.bound is .Some(bs) {
+                if !has_cur {
+                    cur = move bs
+                    has_cur = true
+                } else {
+                    let merged: Option<BoundSet> = bs_intersect(cur, bs)
+                    if merged is .Some(m) {
+                        cur = move m
+                    } else {
+                        if bs_satisfies_bv(cur, bv) {
+                            return true
+                        }
+                        cur = move bs
+                    }
+                }
+            }
+        }
+
+        if has_cur && bs_satisfies_bv(cur, bv) {
+            return true
+        }
+
+        if pos + 1u64 < n && rb[pos] == 124u8 && rb[pos + 1u64] == 124u8 {
+            pos = skip_hws(rb, pos + 2u64)
+        } else {
+            break
+        }
+    }
+
+    false
+}

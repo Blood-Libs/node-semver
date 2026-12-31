@@ -1,0 +1,283 @@
+/// Structured error types, constants, and branch-minimal ASCII / hashing utilities for `node_semver`.
+namespace node_semver
+
+/// JavaScript's maximum safe integer bound used by `node-semver 2.2.0` (`900_719_925_474_099`)
+/// for numeric version components (`major`, `minor`, `patch`).
+pub const MAX_SAFE_INTEGER: u64 = 900_719_925_474_099u64
+
+/// Maximum permitted byte length of a semver version string (`256`), matching `node-semver 2.2.0`.
+pub const MAX_LENGTH: u64 = 256u64
+
+/// 0-indexed line and byte column location inside a parser input string.
+@derive(Copy, Eq, Hash, Show)
+pub struct Location {
+    /// 0-indexed line number (count of `\n` bytes before the error offset).
+    pub line: u64
+    /// 0-indexed byte offset within the line.
+    pub column: u64
+}
+
+/// Specific reason a semantic version or range failed to parse.
+pub enum SemverErrorKind {
+    /// Version input exceeded `MAX_LENGTH` (`256`) bytes.
+    MaxLengthError,
+    /// Input ended before a complete semantic version or range could be parsed.
+    IncompleteInput,
+    /// A numeric component could not be parsed as an unsigned 64-bit integer (e.g., overflow).
+    ParseIntError,
+    /// A numeric component exceeded `MAX_SAFE_INTEGER`.
+    MaxIntError(u64),
+    /// A named syntactic component failed to parse.
+    Context(str),
+    /// All segments of a range expression were invalid in loose mode.
+    NoValidRanges,
+    /// Unspecified syntax error.
+    Other,
+}
+
+impl std.Eq for SemverErrorKind {
+    fn eq(a: Self, b: Self) -> bool {
+        match (a, b) {
+            (.MaxLengthError, .MaxLengthError) => true,
+            (.IncompleteInput, .IncompleteInput) => true,
+            (.ParseIntError, .ParseIntError) => true,
+            (.MaxIntError(x), .MaxIntError(y)) => x == y,
+            (.Context(x), .Context(y)) => x == y,
+            (.NoValidRanges, .NoValidRanges) => true,
+            (.Other, .Other) => true,
+            _ => false,
+        }
+    }
+}
+
+impl std.Hash for SemverErrorKind {
+    fn hash(k: Self) -> u64 {
+        match k {
+            .MaxLengthError => fnv_mix_u64(std.hash.FNV_BASIS, 1u64),
+            .IncompleteInput => fnv_mix_u64(std.hash.FNV_BASIS, 2u64),
+            .ParseIntError => fnv_mix_u64(std.hash.FNV_BASIS, 3u64),
+            .MaxIntError(n) => fnv_mix_u64(fnv_mix_u64(std.hash.FNV_BASIS, 4u64), n),
+            .Context(c) => {
+                let b: [u8] = c
+                fnv_mix_bytes(fnv_mix_u64(std.hash.FNV_BASIS, 5u64), b)
+            }
+            .NoValidRanges => fnv_mix_u64(std.hash.FNV_BASIS, 6u64),
+            .Other => fnv_mix_u64(std.hash.FNV_BASIS, 7u64),
+        }
+    }
+}
+
+impl std.Show for SemverErrorKind {
+    fn show(k: Self, mut s: str) {
+        match k {
+            .MaxLengthError => s.push("Semver string can't be longer than 256 characters."),
+            .IncompleteInput => s.push("Incomplete input to semver parser."),
+            .ParseIntError => s.push("Failed to parse an integer component of a semver string."),
+            .MaxIntError(n) => {
+                s.push("Integer component of semver string is larger than JavaScript's Number.MAX_SAFE_INTEGER: ")
+                std.text.push_u64(mut s, n)
+            }
+            .Context(ctx) => {
+                s.push("Failed to parse ")
+                s.push(ctx)
+                s.push(".")
+            }
+            .NoValidRanges => s.push("No valid ranges could be parsed"),
+            .Other => s.push("An unspecified error occurred."),
+        }
+    }
+}
+
+/// Formats `SemverErrorKind` as a human-readable string matching `node-semver 2.2.0`.
+pub fn SemverErrorKind.to_string(k: SemverErrorKind) -> str {
+    let s: str = ""
+    std.Show.show(k, mut s)
+    s
+}
+
+/// Error returned when parsing a `Version` or `Range`.
+pub struct SemverError {
+    /// Original input string passed to the parser.
+    pub input: str
+    /// 0-based byte offset in `input` where the failure occurred.
+    pub offset: u64
+    /// Specific failure reason.
+    pub kind: SemverErrorKind
+}
+
+/// Construct a new `SemverError`.
+pub fn SemverError.new(input: str, offset: u64, move kind: SemverErrorKind) -> SemverError {
+    SemverError { input: input.clone(), offset, kind: move kind }
+}
+
+/// Returns the 0-indexed `(line, column)` location of the parse failure within `input`.
+pub fn SemverError.location(e: SemverError) -> Location {
+    let b: [u8] = e.input
+    let n: u64 = b.len()
+    let off: u64 = if e.offset <= n { e.offset } else { n }
+    let line: u64 = 0u64
+    let line_start: u64 = 0u64
+    let i: u64 = 0u64
+    while i < off {
+        if b[i] == 10u8 {
+            line = line + 1u64
+            line_start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    Location { line, column: off - line_start }
+}
+
+/// Formats `SemverError` as its diagnostic message string (matching `node-semver 2.2.0`).
+pub fn SemverError.to_string(e: SemverError) -> str {
+    e.kind.to_string()
+}
+
+impl std.Eq for SemverError {
+    fn eq(a: Self, b: Self) -> bool {
+        a.offset == b.offset && a.kind == b.kind && a.input == b.input
+    }
+}
+
+impl std.Hash for SemverError {
+    fn hash(e: Self) -> u64 {
+        let h: u64 = fnv_mix_u64(std.hash.FNV_BASIS, e.offset)
+        let h2: u64 = fnv_mix_u64(h, std.Hash.hash(e.kind))
+        let b: [u8] = e.input
+        fnv_mix_bytes(h2, b)
+    }
+}
+
+impl std.Show for SemverError {
+    fn show(e: Self, mut s: str) {
+        std.Show.show(e.kind, mut s)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Internal ASCII classification & FNV-1a helpers
+// ---------------------------------------------------------------------------
+
+/// Returns true iff `b` is an ASCII digit `'0'..='9'`.
+@inline
+@overflow(wrap)
+priv fn is_ascii_digit(b: u8) -> bool {
+    (b - 48u8) <= 9u8
+}
+
+/// Returns true iff `b` is an ASCII letter `'A'..='Z'` or `'a'..='z'`.
+@inline
+@overflow(wrap)
+priv fn is_ascii_alpha(b: u8) -> bool {
+    ((b | 32u8) - 97u8) <= 25u8
+}
+
+/// Returns true iff `b` is a valid SemVer identifier byte (`[0-9A-Za-z-]`).
+@inline
+@overflow(wrap)
+priv fn is_ident_byte(b: u8) -> bool {
+    is_ascii_digit(b) || is_ascii_alpha(b) || b == 45u8
+}
+
+/// Returns true iff `b` is horizontal ASCII space (`' '` or `'\t'`), matching `nom`'s `space0`/`space1`.
+@inline
+priv fn is_hws(b: u8) -> bool {
+    b == 32u8 || b == 9u8
+}
+
+/// Mixes a `u64` word into a 64-bit FNV-1a hash state.
+@inline
+@overflow(wrap)
+priv fn fnv_mix_u64(h: u64, v: u64) -> u64 {
+    (h ^ v) * std.hash.FNV_PRIME
+}
+
+/// Mixes a byte slice into a 64-bit FNV-1a hash state.
+@inline
+@overflow(wrap)
+priv fn fnv_mix_bytes(h0: u64, b: [u8]) -> u64 {
+    let h: u64 = h0
+    let i: u64 = 0u64
+    let n: u64 = b.len()
+    while i < n {
+        h = (h ^ b[i].to_u64()) * std.hash.FNV_PRIME
+        i = i + 1u64
+    }
+    h
+}
+
+/// Copies a byte slice `b[start..end]` into a `str` (inline SSO with 0 heap allocs when `len <= 23`).
+/// Falls back to lossy ASCII substitution (`'?'`) if `b[start..end]` contains invalid UTF-8.
+@inline
+priv fn ascii_slice_to_str(b: [u8], start: u64, end: u64) -> str {
+    std.text.from_utf8_slice(b[start..end]) catch {
+        std.Malformed { .. } => {
+            let out: str = ""
+            let i: u64 = start
+            while i < end {
+                let c: u8 = b[i]
+                if c < 128u8 {
+                    out.push_byte(c)
+                } else {
+                    out.push_byte(63u8)
+                }
+                i = i + 1u64
+            }
+            out
+        }
+    }
+}
+
+/// Writes decimal `n` into `dst` starting at `pos`, returning the new offset.
+/// Fails with `SemverError` if `dst` has insufficient remaining space.
+priv fn write_u64_into(n: u64, mut dst: [u8], pos: u64) -> u64 fails { SemverError } {
+    let tmp: [u8; 20] = [0u8; 20]
+    let len: u64 = 0u64
+    let v: u64 = n
+    if v == 0u64 {
+        tmp[0u64] = 48u8
+        len = 1u64
+    } else {
+        while v > 0u64 {
+            tmp[len] = (48u64 + (v % 10u64)).to_u8()
+            v = v / 10u64
+            len = len + 1u64
+        }
+    }
+    if pos + len > dst.len() {
+        fail SemverError { input: "", offset: pos, kind: .Other }
+    }
+    let out: u64 = pos
+    let i: u64 = len
+    while i > 0u64 {
+        i = i - 1u64
+        dst[out] = tmp[i]
+        out = out + 1u64
+    }
+    out
+}
+
+/// Writes byte `c` into `dst` at `pos`, returning `pos + 1`.
+@inline
+priv fn write_byte_into(c: u8, mut dst: [u8], pos: u64) -> u64 fails { SemverError } {
+    if pos >= dst.len() {
+        fail SemverError { input: "", offset: pos, kind: .Other }
+    }
+    dst[pos] = c
+    pos + 1u64
+}
+
+/// Writes byte slice `src` into `dst` at `pos`, returning `pos + src.len()`.
+@inline
+priv fn write_bytes_into(src: [u8], mut dst: [u8], pos: u64) -> u64 fails { SemverError } {
+    let slen: u64 = src.len()
+    if pos + slen > dst.len() {
+        fail SemverError { input: "", offset: pos, kind: .Other }
+    }
+    let i: u64 = 0u64
+    while i < slen {
+        dst[pos + i] = src[i]
+        i = i + 1u64
+    }
+    pos + slen
+}

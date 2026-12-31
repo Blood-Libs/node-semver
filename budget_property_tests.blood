@@ -1,0 +1,342 @@
+/// Zero-allocation `@budget(max_heap_allocs: 0)` proofs, `std.Tape` algebraic property tests,
+/// and trap-free fuzzing suites for `node_semver`.
+namespace node_semver
+
+// ---------------------------------------------------------------------------
+// 1. `@budget(max_heap_allocs: 0)` Zero-Allocation Proofs
+// ---------------------------------------------------------------------------
+
+@budget(max_heap_allocs: 0)
+priv fn proof_zero_alloc_simple_and_valid_version() -> u64 fails { SemverError } {
+    let dst: [u8; 64] = [0u8; 64]
+    let sv1: SimpleVersion = parse_simple_version("1.2.3") ?? SimpleVersion.new(0u64, 0u64, 0u64)
+    let sv2: SimpleVersion = parse_simple_version("v 14.21.3") ?? SimpleVersion.new(0u64, 0u64, 0u64)
+    assert sv1 == SimpleVersion.new(1u64, 2u64, 3u64)
+    assert sv2 == SimpleVersion.new(14u64, 21u64, 3u64)
+    assert std.Ord.cmp(sv1, sv2) == .Less
+    assert parse_simple_version("1.2.3-beta.1").is_none()
+    assert parse_simple_version("not-a-version").is_none()
+
+    let n1: u64 = sv2.format_into(mut dst)?
+    assert n1 == 7u64
+
+    // is_valid_version on plain, prerelease, build, and invalid inputs — 0 heap allocs
+    assert is_valid_version("1.2.3")
+    assert is_valid_version("v1.2.3-alpha.1.2-migration+build.sha.deadbeef")
+    assert !is_valid_version("1.2")
+    assert !is_valid_version("1.2.3.4")
+    assert !is_valid_version("1.2.900719925474100")
+
+    // Version.parse on plain release versions + format_into — 0 heap allocs
+    let v1: Version = Version.parse("2.4.6")?
+    let v2: Version = Version.parse("v 10.0.1")?
+    assert std.Ord.cmp(v1, v2) == .Less
+    let n2: u64 = v2.format_into(mut dst)?
+    n1 + n2 + sv1.major + sv2.patch
+}
+
+@budget(max_heap_allocs: 0)
+priv fn proof_zero_alloc_range_parse_and_ops() -> u64 fails { SemverError } {
+    // Every single-comparator-set range (caret, tilde, hyphen, X-range, primitive, exact,
+    // space-conjunction, and single-tag prerelease) parses with 0 heap allocations!
+    let r_caret: Range = Range.parse("^1.2.3")?
+    let r_caret0: Range = Range.parse("^0.2.3")?
+    let r_caret00: Range = Range.parse("^0.0.3")?
+    let r_tilde: Range = Range.parse("~1.2.3")?
+    let r_hyphen: Range = Range.parse("1.2.0 - 2.4.0")?
+    let r_xrange: Range = Range.parse("1.2.x")?
+    let r_conj: Range = Range.parse(">=1.2.3 <1.8.0")?
+    let r_pre: Range = Range.parse("^1.2.3-beta")?
+    let r_star: Range = Range.parse("*")?
+
+    let sv_ok: SimpleVersion = SimpleVersion.new(1u64, 5u64, 0u64)
+    let sv_hi: SimpleVersion = SimpleVersion.new(2u64, 0u64, 0u64)
+    let v_ok: Version = Version.new(1u64, 5u64, 0u64)
+    let v_lo: Version = Version.new(0u64, 2u64, 9u64)
+
+    let hits: u64 = 0u64
+    if r_caret.satisfies_simple(sv_ok) { hits = hits + 1u64 }
+    if !r_caret.satisfies_simple(sv_hi) { hits = hits + 1u64 }
+    if r_caret.satisfies(v_ok) { hits = hits + 1u64 }
+    if r_caret0.satisfies(v_lo) { hits = hits + 1u64 }
+    if r_caret00.satisfies(Version.new(0u64, 0u64, 3u64)) { hits = hits + 1u64 }
+    if r_tilde.satisfies(Version.new(1u64, 2u64, 9u64)) { hits = hits + 1u64 }
+    if r_hyphen.satisfies(v_ok) { hits = hits + 1u64 }
+    if r_xrange.satisfies(Version.new(1u64, 2u64, 7u64)) { hits = hits + 1u64 }
+    if r_conj.satisfies(v_ok) { hits = hits + 1u64 }
+    if r_pre.satisfies(Version.new(1u64, 2u64, 3u64)) { hits = hits + 1u64 }
+    if r_star.satisfies(v_ok) { hits = hits + 1u64 }
+
+    // Set algebra (allows_any, allows_all, single-set intersect) — 0 heap allocs!
+    if r_caret.allows_any(r_hyphen) { hits = hits + 1u64 }
+    if r_caret.allows_all(r_tilde) { hits = hits + 1u64 }
+    if r_caret.allows_all(r_conj) { hits = hits + 1u64 }
+    let inter: Option<Range> = r_caret.intersect(r_hyphen)
+    if inter is .Some(ir) {
+        if ir.satisfies_simple(sv_ok) { hits = hits + 1u64 }
+    }
+    hits
+}
+
+@budget(max_heap_allocs: 0)
+priv fn proof_zero_alloc_satisfies_str() -> u64 {
+    let hits: u64 = 0u64
+    // Single-set and multi-branch `||` ranges + single-tag prereleases + invalid inputs: 0 heap allocs!
+    if satisfies_str("^1.2.3", "1.9.4") { hits = hits + 1u64 }
+    if !satisfies_str("^1.2.3", "2.0.0") { hits = hits + 1u64 }
+    if satisfies_str("~2.4.0 || ^3.1.0 || 4.0.0 - 5.2.0", "3.8.2") { hits = hits + 1u64 }
+    if satisfies_str("~2.4.0 || ^3.1.0 || 4.0.0 - 5.2.0", "4.9.1") { hits = hits + 1u64 }
+    if !satisfies_str("~2.4.0 || ^3.1.0 || 4.0.0 - 5.2.0", "6.0.0") { hits = hits + 1u64 }
+    if satisfies_str("^1.2.3-beta || >=2.0.0 <3.0.0", "1.2.3-rc1") { hits = hits + 1u64 }
+    if !satisfies_str("^1.2.3-beta || >=2.0.0 <3.0.0", "1.2.4-rc1") { hits = hits + 1u64 }
+    if satisfies_str(">=1.0.0 <2.0.0", "1.5.0+build.sha256.abcdef") { hits = hits + 1u64 }
+    if !satisfies_str("not-a-valid-range-at-all-even-if-very-long-string-over-23-bytes", "1.2.3") {
+        hits = hits + 1u64
+    }
+    if !satisfies_str("^1.2.3", "not-a-valid-version-at-all-even-if-very-long-string-over-23-bytes") {
+        hits = hits + 1u64
+    }
+    hits
+}
+
+test "budget: zero heap allocations on SimpleVersion, is_valid_version, and plain Version" {
+    assert proof_zero_alloc_simple_and_valid_version()? == 17u64
+}
+
+test "budget: zero heap allocations on Range.parse, satisfies, allows_any, allows_all, intersect" {
+    assert proof_zero_alloc_range_parse_and_ops()? == 15u64
+}
+
+test "budget: zero heap allocations on satisfies_str (including multi-branch || unions)" {
+    assert proof_zero_alloc_satisfies_str() == 10u64
+}
+
+// ---------------------------------------------------------------------------
+// 2. `std.Tape` Property & Zero-Trap Fuzzing Suites
+// ---------------------------------------------------------------------------
+
+priv fn draw_ident(mut t: std.Tape) -> Identifier {
+    match t.pick(6u64) {
+        0u64 => .Numeric(t.pick(12u64)),
+        1u64 => .AlphaNumeric("alpha"),
+        2u64 => .AlphaNumeric("beta"),
+        3u64 => .AlphaNumeric("rc"),
+        4u64 => .AlphaNumeric("0a"),
+        _ => .AlphaNumeric("pre-1"),
+    }
+}
+
+priv fn draw_version(mut t: std.Tape, allow_pre: bool) -> Version {
+    let maj: u64 = t.pick(4u64)
+    let min: u64 = t.pick(4u64)
+    let pat: u64 = t.pick(4u64)
+    let pre: Vec<Identifier> = []
+    if allow_pre && t.pick(3u64) == 0u64 {
+        let plen: u64 = 1u64 + t.pick(3u64)
+        for _ in 0u64..plen {
+            pre.push(draw_ident(mut t))
+        }
+    }
+    let build: Vec<Identifier> = []
+    if t.pick(4u64) == 0u64 {
+        build.push(draw_ident(mut t))
+    }
+    Version { major: maj, minor: min, patch: pat, pre_release: move pre, build: move build }
+}
+
+priv fn draw_simple_range_str(mut t: std.Tape) -> str {
+    let maj: u64 = t.pick(4u64)
+    let min: u64 = t.pick(4u64)
+    let pat: u64 = t.pick(4u64)
+    let kind: u64 = t.pick(12u64)
+    match kind {
+        0u64 => "^$maj.$min.$pat",
+        1u64 => "~$maj.$min.$pat",
+        2u64 => ">=$maj.$min.$pat",
+        3u64 => ">$maj.$min.$pat",
+        4u64 => "<=$maj.$min.$pat",
+        5u64 => "<$maj.$min.$pat",
+        6u64 => "=$maj.$min.$pat",
+        7u64 => "$maj.$min.x",
+        8u64 => "$maj.x",
+        9u64 => "*",
+        10u64 => {
+            let d_maj: u64 = t.pick(3u64)
+            let maj2: u64 = maj + d_maj
+            let min2: u64 = if d_maj == 0u64 { min + t.pick(3u64) } else { t.pick(4u64) }
+            let pat2: u64 = if d_maj == 0u64 && min2 == min { pat + t.pick(3u64) } else { 0u64 }
+            "$maj.$min.$pat - $maj2.$min2.$pat2"
+        }
+        _ => "^$maj.$min.$pat-alpha",
+    }
+}
+
+priv fn draw_range_str(mut t: std.Tape) -> str {
+    let s: str = draw_simple_range_str(mut t)
+    if t.pick(3u64) == 0u64 {
+        s.push(" || ")
+        s.push(draw_simple_range_str(mut t))
+    }
+    s
+}
+
+priv fn draw_fuzz_ascii(mut t: std.Tape, max_len: u64) -> str {
+    let alphabet: [u8] = "0123456789abcdevVxX.-+*^~<>=| \t\n?"
+    let alen: u64 = alphabet.len()
+    let n: u64 = t.pick(max_len + 1u64)
+    let out: str = ""
+    for _ in 0u64..n {
+        let c: u8 = alphabet[t.pick(alen)]
+        if c < 128u8 {
+            out.push_byte(c)
+        }
+    }
+    out
+}
+
+test "property: Version total order, Eq/Hash agreement, build invariance, and roundtrip" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    for _ in 0u64..24u64 {
+        let a: Version = draw_version(mut t, true)
+        let b: Version = draw_version(mut t, true)
+        let c: Version = draw_version(mut t, true)
+
+        assert std.Ord.cmp(a, a) == .Equal
+        assert a == a
+
+        let ab: Ordering = std.Ord.cmp(a, b)
+        let ba: Ordering = std.Ord.cmp(b, a)
+        match ab {
+            .Less => assert ba == .Greater,
+            .Equal => {
+                assert ba == .Equal
+                assert a == b
+                assert std.Hash.hash(a) == std.Hash.hash(b)
+            }
+            .Greater => assert ba == .Less,
+        }
+
+        let bc: Ordering = std.Ord.cmp(b, c)
+        let ac: Ordering = std.Ord.cmp(a, c)
+        if ab != .Greater && bc != .Greater {
+            assert ac != .Greater
+            if ab == .Less || bc == .Less {
+                assert ac == .Less
+            }
+        }
+
+        // Build metadata ignored in Eq, Ord, Hash
+        let a_with_build: Version = Version {
+            major: a.major,
+            minor: a.minor,
+            patch: a.patch,
+            pre_release: a.pre_release.clone(),
+            build: [.AlphaNumeric("meta"), .Numeric(42u64)],
+        }
+        assert a == a_with_build
+        assert std.Ord.cmp(a, a_with_build) == .Equal
+        assert std.Hash.hash(a) == std.Hash.hash(a_with_build)
+
+        // Roundtrip
+        let s: str = a.to_string()
+        assert is_valid_version(s)
+        let rt: Version = Version.parse(s)?
+        assert rt == a
+        assert rt.to_string() == s
+    }
+}
+
+test "property: Range algebra (allows_any symmetry, intersect/satisfies, min_version, max_satisfying)" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    for _ in 0u64..20u64 {
+        let ra_s: str = draw_range_str(mut t)
+        let rb_s: str = draw_range_str(mut t)
+        let ra: Range = Range.parse(ra_s)?
+        let rb: Range = Range.parse(rb_s)?
+
+        // Reflexivity & symmetry
+        assert ra.allows_all(ra)
+        assert ra.allows_any(ra)
+        assert ra.allows_any(rb) == rb.allows_any(ra)
+
+        // allows_any <-> intersect.is_some()
+        let inter: Option<Range> = ra.intersect(rb)
+        assert ra.allows_any(rb) == inter.is_some()
+
+        // min_version always satisfies its range
+        let mv: Option<Version> = ra.min_version()
+        if mv is .Some(v_min) {
+            assert ra.satisfies(v_min)
+        }
+
+        // intersect(a, b).satisfies(v) == (a.satisfies(v) && b.satisfies(v)) for release versions
+        let pool: Vec<Version> = []
+        for _ in 0u64..6u64 {
+            let v: Version = draw_version(mut t, false)
+            let want: bool = ra.satisfies(v) && rb.satisfies(v)
+            let got: bool = match inter {
+                .Some(ir) => ir.satisfies(v),
+                .None => false,
+            }
+            assert got == want
+            assert satisfies_str(ra_s, v.to_string()) == ra.satisfies(v)
+            pool.push(move v)
+        }
+
+        // max_satisfying invariant
+        let best: Option<Version> = ra.max_satisfying(pool.view_of())
+        match best {
+            .Some(bv) => {
+                assert ra.satisfies(bv)
+                for pv in pool {
+                    if ra.satisfies(pv) {
+                        assert std.Ord.cmp(bv, pv) != .Less
+                    }
+                }
+            }
+            .None => {
+                for pv in pool {
+                    assert !ra.satisfies(pv)
+                }
+            }
+        }
+
+        // Range.to_string roundtrip preserves satisfaction
+        let ra_rt: Range = Range.parse(ra.to_string())?
+        for pv in pool {
+            assert ra_rt.satisfies(pv) == ra.satisfies(pv)
+        }
+    }
+}
+
+test "property: zero-trap fuzzing and satisfies_str parity on arbitrary strings" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    for _ in 0u64..32u64 {
+        let s1: str = draw_fuzz_ascii(mut t, 36u64)
+        let s2: str = draw_fuzz_ascii(mut t, 24u64)
+
+        let rv: Result<Version, SemverError> = try Version.parse(s2)
+        assert is_valid_version(s2) == rv.is_ok()
+
+        let _ = try Version.parse_strict(s2)
+        let sv_opt: Option<SimpleVersion> = parse_simple_version(s2)
+        if sv_opt is .Some(sv) {
+            assert rv is .Ok(v) && v == sv.to_version()
+        }
+
+        let rr: Result<Range, SemverError> = try Range.parse(s1)
+        let expected_sat: bool = match (rr, rv) {
+            (.Ok(r), .Ok(v)) => {
+                let _ = r.to_string()
+                let _ = r.min_version()
+                let _ = r.allows_any(r)
+                let _ = r.allows_all(r)
+                let _ = r.intersect(r)
+                let _ = r.difference(r)
+                r.satisfies(v)
+            }
+            _ => false,
+        }
+        assert satisfies_str(s1, s2) == expected_sat
+    }
+}

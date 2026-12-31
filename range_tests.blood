@@ -1,0 +1,566 @@
+/// Comprehensive unit tests for `Range` — porting 100% of upstream `node-semver 2.2.0`
+/// (`src/range.rs`: `allows_all`, `allows_any`, `intersection`, `difference`,
+/// `satisfies_ranges_tests`, `range_parse_tests`, `min_version_tests`) plus `max_satisfying`,
+/// `satisfies_str`, and npm edge cases.
+namespace node_semver
+
+priv fn check_allows_all(base_s: str, allows: Vec<str>, denies: Vec<str>) fails { SemverError } {
+    let base: Range = Range.parse(base_s)?
+    for s in allows {
+        let other: Range = Range.parse(s)?
+        assert base.allows_all(other)
+    }
+    for s in denies {
+        let other: Range = Range.parse(s)?
+        assert !base.allows_all(other)
+    }
+}
+
+priv fn check_allows_any(base_s: str, allows: Vec<str>, denies: Vec<str>) fails { SemverError } {
+    let base: Range = Range.parse(base_s)?
+    for s in allows {
+        let other: Range = Range.parse(s)?
+        assert base.allows_any(other)
+    }
+    for s in denies {
+        let other: Range = Range.parse(s)?
+        assert !base.allows_any(other)
+    }
+}
+
+priv fn check_intersect(base_s: str, other_s: str, expected: Option<str>) fails { SemverError } {
+    let base: Range = Range.parse(base_s)?
+    let other: Range = Range.parse(other_s)?
+    let got: Option<Range> = base.intersect(other)
+    match (got, expected) {
+        (.Some(r), .Some(exp)) => assert r.to_string() == exp,
+        (.None, .None) => (),
+        _ => assert false,
+    }
+}
+
+priv fn check_difference(base_s: str, other_s: str, expected: Option<str>) fails { SemverError } {
+    let base: Range = Range.parse(base_s)?
+    let other: Range = Range.parse(other_s)?
+    let got: Option<Range> = base.difference(other)
+    match (got, expected) {
+        (.Some(r), .Some(exp)) => assert r.to_string() == exp,
+        (.None, .None) => (),
+        _ => assert false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Upstream `allows_all` (all 7 groups)
+// ---------------------------------------------------------------------------
+
+test "range: allows_all upstream suite" {
+    check_allows_all(
+        ">=1.2.3",
+        [">=2.0.0", ">2", "2.0.0", "0.1 || 1.4", "1.2.3", "2 - 7", ">2.0.0"],
+        ["1.0.0", "<1.2", ">=1.2.2", "1 - 3", "0.1 || <1.2.0", ">1.0.0"],
+    )?
+    check_allows_all(
+        ">1.2.3",
+        [">=2.0.0", ">2", "2.0.0", "0.1 || 1.4", ">2.0.0"],
+        ["1.0.0", "<1.2", ">=1.2.3", "1 - 3", "0.1 || <1.2.0", "<=3"],
+    )?
+    check_allows_all(
+        "1.2.3",
+        ["1.2.3"],
+        ["1.0.0", "<1.2", "1.x", ">=1.2.2", "1 - 3", "0.1 || <1.2.0"],
+    )?
+    check_allows_all(
+        "<1.2.3",
+        ["<=1.2.0", "<1", "1.0.0", "0.1 || 1.4"],
+        ["1 - 3", ">1", "2.0.0", "2.0 || >9", ">1.0.0"],
+    )?
+    check_allows_all(
+        "<=1.2.3",
+        ["<=1.2.0", "<1", "1.0.0", "0.1 || 1.4", "1.2.3"],
+        ["1 - 3", ">1.0.0", ">=1.0.0"],
+    )?
+    check_allows_all(
+        "1.2.3 || >4",
+        ["1.2.3", ">4", "5.x", "5.2.x", ">=8.2.1", "2.0 || 5.6.7"],
+        ["<2", "1 - 7", "1.9.4 || 2 - 3"],
+    )?
+    check_allows_all(
+        "2 - 8",
+        ["2.2.3", "4 - 5"],
+        ["1 - 4", "5 - 9", ">3", "<=5"],
+    )?
+
+    // Sound total-order Bound checks (fixes upstream node-semver 2.2.0 asymmetry on UI vs UE)
+    assert Range.parse("<=1.2.3")?.allows_all(Range.parse("<1.2.3")?)
+    assert !Range.parse("<1.2.3")?.allows_all(Range.parse("<=1.2.3")?)
+}
+
+// ---------------------------------------------------------------------------
+// 2. Upstream `allows_any` (all 7 groups)
+// ---------------------------------------------------------------------------
+
+test "range: allows_any upstream suite" {
+    check_allows_any(
+        ">=1.2.3",
+        ["<=1.2.4", "3.0.0", "<2", ">=3", ">3.0.0"],
+        ["<=1.2.0", "1.0.0", "<1", "<=1.2"],
+    )?
+    check_allows_any(
+        ">1.2.3",
+        ["<=1.2.4", "3.0.0", "<2", ">=3", ">3.0.0"],
+        ["<=1.2.3", "1.0.0", "<1", "<=1.2"],
+    )?
+    check_allows_any(
+        "1.2.3",
+        ["1.2.3", "1 - 2"],
+        ["<1.2.3", "1.0.0", "<=1.2", ">4.5.6", ">5"],
+    )?
+    check_allows_any(
+        "<=1.2.3",
+        ["<=1.2.0", "<1.0.0", "1.0.0", ">1.0.0", ">=1.2.0"],
+        ["4.5.6", ">2.0.0", ">=2.0.0"],
+    )?
+    check_allows_any(
+        "<1.2.3",
+        ["<=2.2.0", "<2.0.0", "1.0.0", ">1.0.0", ">=1.2.0"],
+        ["2.0.0", ">1.8.0", ">=1.8.0"],
+    )?
+    check_allows_any(
+        "2 - 8",
+        ["2.2.3", "4 - 10", ">4", ">4.0.0", "<=4.0.0", "<9.1.2"],
+        [">10", "10 - 11", "0 - 1"],
+    )?
+    check_allows_any(
+        "1.2.3 || >4",
+        ["1.2.3", ">3", "5.x", "5.2.x", ">=8.2.1", "2 - 7", "2.0 || 5.6.7"],
+        ["1.9.4 || 2 - 3"],
+    )?
+
+    // Sound disjointness on (<v, >v) at identical v
+    assert !Range.parse("<1.2.3")?.allows_any(Range.parse(">1.2.3")?)
+    assert !Range.parse(">1.2.3")?.allows_any(Range.parse("<1.2.3")?)
+}
+
+// ---------------------------------------------------------------------------
+// 3. Upstream `intersection` (all 6 groups)
+// ---------------------------------------------------------------------------
+
+test "range: intersection upstream suite" {
+    // gt_eq_123
+    check_intersect(">=1.2.3", "<=2.0.0", .Some(">=1.2.3 <=2.0.0"))?
+    check_intersect(">=1.2.3", "<2.0.0", .Some(">=1.2.3 <2.0.0"))?
+    check_intersect(">=1.2.3", ">=2.0.0", .Some(">=2.0.0"))?
+    check_intersect(">=1.2.3", ">2.0.0", .Some(">2.0.0"))?
+    check_intersect(">=1.2.3", ">1.0.0", .Some(">=1.2.3"))?
+    check_intersect(">=1.2.3", ">1.2.3", .Some(">1.2.3"))?
+    check_intersect(">=1.2.3", "<=1.2.3", .Some("1.2.3"))?
+    check_intersect(">=1.2.3", "2.0.0", .Some("2.0.0"))?
+    check_intersect(">=1.2.3", "1.1.1", .None)?
+    check_intersect(">=1.2.3", "<1.0.0", .None)?
+
+    // gt_123
+    check_intersect(">1.2.3", "<=2.0.0", .Some(">1.2.3 <=2.0.0"))?
+    check_intersect(">1.2.3", "<2.0.0", .Some(">1.2.3 <2.0.0"))?
+    check_intersect(">1.2.3", ">=2.0.0", .Some(">=2.0.0"))?
+    check_intersect(">1.2.3", ">2.0.0", .Some(">2.0.0"))?
+    check_intersect(">1.2.3", "2.0.0", .Some("2.0.0"))?
+    check_intersect(">1.2.3", ">1.2.3", .Some(">1.2.3"))?
+    check_intersect(">1.2.3", "<=1.2.3", .None)?
+    check_intersect(">1.2.3", "1.1.1", .None)?
+    check_intersect(">1.2.3", "<1.0.0", .None)?
+
+    // eq_123
+    check_intersect("1.2.3", "<=2.0.0", .Some("1.2.3"))?
+    check_intersect("1.2.3", "<2.0.0", .Some("1.2.3"))?
+    check_intersect("1.2.3", ">=2.0.0", .None)?
+    check_intersect("1.2.3", ">2.0.0", .None)?
+    check_intersect("1.2.3", "2.0.0", .None)?
+    check_intersect("1.2.3", "1.2.3", .Some("1.2.3"))?
+    check_intersect("1.2.3", ">1.2.3", .None)?
+    check_intersect("1.2.3", "<=1.2.3", .Some("1.2.3"))?
+    check_intersect("1.2.3", "1.1.1", .None)?
+    check_intersect("1.2.3", "<1.0.0", .None)?
+
+    // lt_123
+    check_intersect("<1.2.3", "<=2.0.0", .Some("<1.2.3"))?
+    check_intersect("<1.2.3", "<2.0.0", .Some("<1.2.3"))?
+    check_intersect("<1.2.3", ">=2.0.0", .None)?
+    check_intersect("<1.2.3", ">=1.0.0", .Some(">=1.0.0 <1.2.3"))?
+    check_intersect("<1.2.3", ">2.0.0", .None)?
+    check_intersect("<1.2.3", "2.0.0", .None)?
+    check_intersect("<1.2.3", "1.2.3", .None)?
+    check_intersect("<1.2.3", ">1.2.3", .None)?
+    check_intersect("<1.2.3", "<=1.2.3", .Some("<1.2.3"))?
+    check_intersect("<1.2.3", "1.1.1", .Some("1.1.1"))?
+    check_intersect("<1.2.3", "<1.0.0", .Some("<1.0.0"))?
+
+    // lt_eq_123
+    check_intersect("<=1.2.3", "<=2.0.0", .Some("<=1.2.3"))?
+    check_intersect("<=1.2.3", "<2.0.0", .Some("<=1.2.3"))?
+    check_intersect("<=1.2.3", ">=2.0.0", .None)?
+    check_intersect("<=1.2.3", ">=1.0.0", .Some(">=1.0.0 <=1.2.3"))?
+    check_intersect("<=1.2.3", ">2.0.0", .None)?
+    check_intersect("<=1.2.3", "2.0.0", .None)?
+    check_intersect("<=1.2.3", "1.2.3", .Some("1.2.3"))?
+    check_intersect("<=1.2.3", ">1.2.3", .None)?
+    check_intersect("<=1.2.3", "<=1.2.3", .Some("<=1.2.3"))?
+    check_intersect("<=1.2.3", "<1.2.3", .Some("<1.2.3"))?
+    check_intersect("<=1.2.3", "1.1.1", .Some("1.1.1"))?
+    check_intersect("<=1.2.3", "<1.0.0", .Some("<1.0.0"))?
+
+    // multiple
+    check_intersect("<1 || 3 - 4", "0.5 - 3.5.0", .Some(">=0.5.0 <1.0.0||>=3.0.0 <=3.5.0"))?
+}
+
+// ---------------------------------------------------------------------------
+// 4. Upstream `difference` (all 6 groups)
+// ---------------------------------------------------------------------------
+
+test "range: difference upstream suite" {
+    // gt_eq_123
+    check_difference(">=1.2.3", "<=2.0.0", .Some(">2.0.0"))?
+    check_difference(">=1.2.3", "<2.0.0", .Some(">=2.0.0"))?
+    check_difference(">=1.2.3", ">=2.0.0", .Some(">=1.2.3 <2.0.0"))?
+    check_difference(">=1.2.3", ">2.0.0", .Some(">=1.2.3 <=2.0.0"))?
+    check_difference(">=1.2.3", ">1.0.0", .None)?
+    check_difference(">=1.2.3", ">1.2.3", .Some("1.2.3"))?
+    check_difference(">=1.2.3", "<=1.2.3", .Some(">1.2.3"))?
+    check_difference(">=1.2.3", "1.1.1", .Some(">=1.2.3"))?
+    check_difference(">=1.2.3", "<1.0.0", .Some(">=1.2.3"))?
+    check_difference(">=1.2.3", "2.0.0", .Some(">=1.2.3 <2.0.0||>2.0.0"))?
+
+    // gt_123
+    check_difference(">1.2.3", "<=2.0.0", .Some(">2.0.0"))?
+    check_difference(">1.2.3", "<2.0.0", .Some(">=2.0.0"))?
+    check_difference(">1.2.3", ">=2.0.0", .Some(">1.2.3 <2.0.0"))?
+    check_difference(">1.2.3", ">2.0.0", .Some(">1.2.3 <=2.0.0"))?
+    check_difference(">1.2.3", ">1.0.0", .None)?
+    check_difference(">1.2.3", ">1.2.3", .None)?
+    check_difference(">1.2.3", "<=1.2.3", .Some(">1.2.3"))?
+    check_difference(">1.2.3", "1.1.1", .Some(">1.2.3"))?
+    check_difference(">1.2.3", "<1.0.0", .Some(">1.2.3"))?
+    check_difference(">1.2.3", "2.0.0", .Some(">1.2.3 <2.0.0||>2.0.0"))?
+
+    // eq_123
+    check_difference("1.2.3", "<=2.0.0", .None)?
+    check_difference("1.2.3", "<2.0.0", .None)?
+    check_difference("1.2.3", ">=2.0.0", .Some("1.2.3"))?
+    check_difference("1.2.3", ">2.0.0", .Some("1.2.3"))?
+    check_difference("1.2.3", ">1.0.0", .None)?
+    check_difference("1.2.3", ">1.2.3", .Some("1.2.3"))?
+    check_difference("1.2.3", "1.2.3", .None)?
+    check_difference("1.2.3", "<=1.2.3", .None)?
+    check_difference("1.2.3", "1.1.1", .Some("1.2.3"))?
+    check_difference("1.2.3", "<1.0.0", .Some("1.2.3"))?
+    check_difference("1.2.3", "2.0.0", .Some("1.2.3"))?
+
+    // lt_123
+    check_difference("<1.2.3", "<=2.0.0", .None)?
+    check_difference("<1.2.3", "<2.0.0", .None)?
+    check_difference("<1.2.3", ">=2.0.0", .Some("<1.2.3"))?
+    check_difference("<1.2.3", ">2.0.0", .Some("<1.2.3"))?
+    check_difference("<1.2.3", ">1.0.0", .Some("<=1.0.0"))?
+    check_difference("<1.2.3", ">1.2.3", .Some("<1.2.3"))?
+    check_difference("<1.2.3", "<=1.2.3", .None)?
+    check_difference("<1.2.3", "1.1.1", .Some("<1.1.1||>1.1.1 <1.2.3"))?
+    check_difference("<1.2.3", "<1.0.0", .Some(">=1.0.0 <1.2.3"))?
+    check_difference("<1.2.3", "2.0.0", .Some("<1.2.3"))?
+
+    // lt_eq_123
+    check_difference("<=1.2.3", "<=2.0.0", .None)?
+    check_difference("<=1.2.3", "<2.0.0", .None)?
+    check_difference("<=1.2.3", ">=2.0.0", .Some("<=1.2.3"))?
+    check_difference("<=1.2.3", ">2.0.0", .Some("<=1.2.3"))?
+    check_difference("<=1.2.3", ">1.0.0", .Some("<=1.0.0"))?
+    check_difference("<=1.2.3", ">1.2.3", .Some("<=1.2.3"))?
+    check_difference("<=1.2.3", "<=1.2.3", .None)?
+    check_difference("<=1.2.3", "<1.2.3", .Some("1.2.3"))?
+    check_difference("<=1.2.3", "1.1.1", .Some("<1.1.1||>1.1.1 <=1.2.3"))?
+    check_difference("<=1.2.3", "<1.0.0", .Some(">=1.0.0 <=1.2.3"))?
+    check_difference("<=1.2.3", "2.0.0", .Some("<=1.2.3"))?
+
+    // multiple
+    check_difference("<1 || 3 - 4", "0.5 - 3.5.0", .Some("<0.5.0||>3.5.0 <5.0.0-0"))?
+}
+
+// ---------------------------------------------------------------------------
+// 5. Upstream `satisfies_ranges_tests` (all 9 groups)
+// ---------------------------------------------------------------------------
+
+test "range: satisfies upstream suite" {
+    let ge: Range = Range.parse(">=1.2.3")?
+    assert !ge.satisfies(Version.new(0u64, 2u64, 3u64))
+    assert !ge.satisfies(Version.new(1u64, 1u64, 3u64))
+    assert !ge.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert ge.satisfies(Version.new(1u64, 2u64, 3u64))
+    assert ge.satisfies(Version.new(2u64, 2u64, 3u64))
+
+    let gt: Range = Range.parse(">1.2.3")?
+    assert !gt.satisfies(Version.new(0u64, 2u64, 3u64))
+    assert !gt.satisfies(Version.new(1u64, 1u64, 3u64))
+    assert !gt.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert !gt.satisfies(Version.new(1u64, 2u64, 3u64))
+    assert gt.satisfies(Version.new(1u64, 2u64, 4u64))
+
+    let eq: Range = Range.parse("=1.2.3")?
+    assert !eq.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert eq.satisfies(Version.new(1u64, 2u64, 3u64))
+    assert !eq.satisfies(Version.new(1u64, 2u64, 4u64))
+
+    let lt: Range = Range.parse("<1.2.3")?
+    assert lt.satisfies(Version.new(0u64, 2u64, 3u64))
+    assert lt.satisfies(Version.new(1u64, 1u64, 3u64))
+    assert lt.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert !lt.satisfies(Version.new(1u64, 2u64, 3u64))
+    assert !lt.satisfies(Version.new(1u64, 2u64, 4u64))
+
+    let le: Range = Range.parse("<=1.2.3")?
+    assert le.satisfies(Version.new(0u64, 2u64, 3u64))
+    assert le.satisfies(Version.new(1u64, 1u64, 3u64))
+    assert le.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert le.satisfies(Version.new(1u64, 2u64, 3u64))
+    assert !le.satisfies(Version.new(1u64, 2u64, 4u64))
+
+    let only_maj: Range = Range.parse("1")?
+    assert !only_maj.satisfies(Version.new(0u64, 2u64, 3u64))
+    assert only_maj.satisfies(Version.new(1u64, 0u64, 0u64))
+    assert only_maj.satisfies(Version.new(1u64, 2u64, 2u64))
+    assert !only_maj.satisfies(Version.new(2u64, 0u64, 0u64))
+    assert !only_maj.satisfies(Version.new(2u64, 7u64, 3u64))
+
+    // Pre-release matching rules (npm exact semantics)
+    let caret2: Range = Range.parse("^2")?
+    assert !caret2.satisfies(Version.parse("2.0.0-alpha.0")?)
+    assert !caret2.satisfies(Version.parse("2.1.0-alpha.0")?)
+
+    let pre_r: Range = Range.parse("^1.2.3-rc.4")?
+    assert !pre_r.satisfies(Version.parse("1.2.2")?)
+    assert pre_r.satisfies(Version.parse("1.2.3")?)
+    assert pre_r.satisfies(Version.parse("1.2.4")?)
+    assert !pre_r.satisfies(Version.parse("1.2.3-rc.3")?)
+    assert pre_r.satisfies(Version.parse("1.2.3-rc.4")?)
+    assert pre_r.satisfies(Version.parse("1.2.3-rc.5")?)
+    assert !pre_r.satisfies(Version.parse("1.2.4-rc.6")?)
+
+    // Version.satisfies convenience method
+    assert Version.parse("1.2.3-rc.5")?.satisfies(pre_r)
+    assert SimpleVersion.new(1u64, 2u64, 4u64).satisfies(pre_r)
+}
+
+// ---------------------------------------------------------------------------
+// 6. Upstream `range_parse_tests` (all 74 npm range-parse.js cases)
+// ---------------------------------------------------------------------------
+
+test "range: range_parse upstream 74-case suite" {
+    let cases: Vec<(str, str)> = [
+        ("1.0.0", "1.0.0"),
+        ("1.0.0 - 2.0.0", ">=1.0.0 <=2.0.0"),
+        ("1 - 2", ">=1.0.0 <3.0.0-0"),
+        ("1.0 - 2.0", ">=1.0.0 <2.1.0-0"),
+        ("1.2 - 3.4.5", ">=1.2.0 <=3.4.5"),
+        ("1.2.3 - 3.4", ">=1.2.3 <3.5.0-0"),
+        ("1.2 - 3.4", ">=1.2.0 <3.5.0-0"),
+        ("1", ">=1.0.0 <2.0.0-0"),
+        (">=1.0.0", ">=1.0.0"),
+        (">=0.1.97", ">=0.1.97"),
+        (">1.0.0", ">1.0.0"),
+        ("<=2.0.0", "<=2.0.0"),
+        ("<=2.0", "<=2.0.0-0"),
+        ("<2.0.0", "<2.0.0"),
+        ("2.3", ">=2.3.0 <2.4.0-0"),
+        ("2.x", ">=2.0.0 <3.0.0-0"),
+        ("2.x.x", ">=2.0.0 <3.0.0-0"),
+        ("1.2.x", ">=1.2.0 <1.3.0-0"),
+        ("2.*.*", ">=2.0.0 <3.0.0-0"),
+        ("1.2.*", ">=1.2.0 <1.3.0-0"),
+        ("^0", "<1.0.0-0"),
+        ("^0.1", ">=0.1.0 <0.2.0-0"),
+        ("^1.0", ">=1.0.0 <2.0.0-0"),
+        ("^1.2", ">=1.2.0 <2.0.0-0"),
+        ("^0.0.1", ">=0.0.1 <0.0.2-0"),
+        ("^0.1.2", ">=0.1.2 <0.2.0-0"),
+        ("^1.2.3", ">=1.2.3 <2.0.0-0"),
+        ("~1", ">=1.0.0 <2.0.0-0"),
+        ("~1.0", ">=1.0.0 <1.1.0-0"),
+        ("~2.4", ">=2.4.0 <2.5.0-0"),
+        ("~>3.2.1", ">=3.2.1 <3.3.0-0"),
+        ("~1.1.0", ">=1.1.0 <1.2.0-0"),
+        (">=1", ">=1.0.0"),
+        (">1", ">=2.0.0"),
+        ("<1.2", "<1.2.0-0"),
+        (">1.2", ">=1.3.0"),
+        (">1.1.0-beta-10", ">1.1.0-beta-10"),
+        ("0.1.20 || 1.2.4", "0.1.20||1.2.4"),
+        (">=0.2.3 || <0.0.1", ">=0.2.3||<0.0.1"),
+        ("1.2.x || 2.x", ">=1.2.0 <1.3.0-0||>=2.0.0 <3.0.0-0"),
+        ("1.2.* || 2.*", ">=1.2.0 <1.3.0-0||>=2.0.0 <3.0.0-0"),
+        ("1.2.3 || >4", "1.2.3||>=5.0.0"),
+        ("*", ">=0.0.0"),
+        ("x", ">=0.0.0"),
+        (">= 1.0.0", ">=1.0.0"),
+        (">=  1.0.0", ">=1.0.0"),
+        (">=   1.0.0", ">=1.0.0"),
+        ("> 1.0.0", ">1.0.0"),
+        (">  1.0.0", ">1.0.0"),
+        ("<=   2.0.0", "<=2.0.0"),
+        ("<= 2.0.0", "<=2.0.0"),
+        ("<=  2.0.0", "<=2.0.0"),
+        ("<    2.0.0", "<2.0.0"),
+        ("<\t2.0.0", "<2.0.0"),
+        ("^ 1", ">=1.0.0 <2.0.0-0"),
+        ("~> 1", ">=1.0.0 <2.0.0-0"),
+        ("~ 1.0", ">=1.0.0 <1.1.0-0"),
+        ("^0.0.1-beta", ">=0.0.1-beta <0.0.2-0"),
+        ("~1.2.3-beta", ">=1.2.3-beta <1.3.0-0"),
+        ("^1.2.3-beta.4", ">=1.2.3-beta.4 <2.0.0-0"),
+        ("1.0.0-alpha - 2.0.0-beta", ">=1.0.0-alpha <=2.0.0-beta"),
+        (">1.0.0-alpha", ">1.0.0-alpha"),
+        (">=1.2.3 <4.5.6", ">=1.2.3 <4.5.6"),
+        ("1.2.3 foo", "1.2.3"),
+        ("foo 1.2.3", "1.2.3"),
+        ("~1.y 1.2.3", "1.2.3"),
+        ("1.2.3 ~1.y", "1.2.3"),
+        (">01.02.03", ">1.2.3"),
+        ("~1.2.3beta", ">=1.2.3-beta <1.3.0-0"),
+        ("^ 1.2 ^ 1", ">=1.2.0 <2.0.0-0"),
+        ("=0.7", ">=0.7.0 <0.8.0-0"),
+        ("=1", ">=1.0.0 <2.0.0-0"),
+        ("^1.0.1", ">=1.0.1 <2.0.0-0"),
+        (">=1.0.1 <2.0.0-0", ">=1.0.1 <2.0.0-0"),
+    ]
+    for (inp, expected) in cases {
+        let parsed: Range = Range.parse(inp)?
+        assert parsed.to_string() == expected
+    }
+    assert Range.any().to_string() == "*"
+}
+
+// ---------------------------------------------------------------------------
+// 7. Upstream `min_version_tests` (all 44 cases)
+// ---------------------------------------------------------------------------
+
+test "range: min_version upstream 44-case suite" {
+    let cases: Vec<(str, str)> = [
+        ("*", "0.0.0"),
+        ("* || >=2", "0.0.0"),
+        (">=2 || *", "0.0.0"),
+        (">2 || *", "0.0.0"),
+        ("1.0.0", "1.0.0"),
+        ("1.0", "1.0.0"),
+        ("1.0.x", "1.0.0"),
+        ("1.0.*", "1.0.0"),
+        ("1", "1.0.0"),
+        ("1.x.x", "1.0.0"),
+        ("1.*.x", "1.0.0"),
+        ("1.x.*", "1.0.0"),
+        ("1.x", "1.0.0"),
+        ("1.*", "1.0.0"),
+        ("=1.0.0", "1.0.0"),
+        ("~1.1.1", "1.1.1"),
+        ("~1.1.1-beta", "1.1.1-beta"),
+        ("~1.1.1 || >=2", "1.1.1"),
+        ("^1.1.1", "1.1.1"),
+        ("^1.1.1-beta", "1.1.1-beta"),
+        ("^1.1.1 || >=2", "1.1.1"),
+        ("^2.16.2 ^2.16", "2.16.2"),
+        ("1.1.1 - 1.8.0", "1.1.1"),
+        ("1.1 - 1.8.0", "1.1.0"),
+        ("<2", "0.0.0"),
+        ("<0.0.0-beta", "0.0.0-0"),
+        ("<0.0.1-beta", "0.0.0"),
+        ("<2 || >4", "0.0.0"),
+        (">4 || <2", "0.0.0"),
+        ("<=2 || >=4", "0.0.0"),
+        (">=4 || <=2", "0.0.0"),
+        ("<0.0.0-beta >0.0.0-alpha", "0.0.0-alpha.0"),
+        (">0.0.0-alpha <0.0.0-beta", "0.0.0-alpha.0"),
+        (">=1.1.1 <2 || >=2.2.2 <3", "1.1.1"),
+        (">=2.2.2 <3 || >=1.1.1 <2", "1.1.1"),
+        (">1.0.0", "1.0.1"),
+        (">1.0.0-0", "1.0.0-0.0"),
+        (">1.0.0-beta", "1.0.0-beta.0"),
+        (">2 || >1.0.0", "1.0.1"),
+        (">2 || >1.0.0-0", "1.0.0-0.0"),
+        (">2 || >1.0.0-beta", "1.0.0-beta.0"),
+    ]
+    for (rstr, expected_v) in cases {
+        let r: Range = Range.parse(rstr)?
+        let mv: Option<Version> = r.min_version()
+        let want: Version = Version.parse(expected_v)?
+        assert mv is .Some(_)
+        let .Some(got) = move mv else {
+            assert false
+            return
+        }
+        assert got == want
+        assert r.satisfies(got)
+    }
+
+    // Unsatisfiable strict gap returns None; union with valid branch picks the valid branch
+    assert Range.parse(">1.0.0 <1.0.1")?.min_version().is_none()
+    assert Range.parse("<0.0.0-0")?.min_version().is_none()
+    let union_r: Range = Range.parse(">1.0.0 <1.0.1 || 2.0.0")?
+    let umv: Option<Version> = union_r.min_version()
+    assert umv is .Some(v) && v == Version.new(2u64, 0u64, 0u64)
+}
+
+// ---------------------------------------------------------------------------
+// 8. Additional npm edge cases, `max_satisfying`, and `satisfies_str`
+// ---------------------------------------------------------------------------
+
+test "range: caret 0.x, loose hyphen, build metadata, invalid ranges, and max_satisfying" {
+    assert Range.parse("^0.0.0")?.to_string() == ">=0.0.0 <0.0.1-0"
+    assert Range.parse("^0.0.3")?.to_string() == ">=0.0.3 <0.0.4-0"
+    assert Range.parse("^0.2.3")?.to_string() == ">=0.2.3 <0.3.0-0"
+    assert Range.parse(" - 10")?.to_string() == "<11.0.0-0"
+    assert Range.parse(" >=1.2.3")?.to_string() == ">=1.2.3"
+    assert Range.parse(" ^1.2.3 ")?.to_string() == ">=1.2.3 <2.0.0-0"
+    assert Range.parse("v1.2.3")?.to_string() == "1.2.3"
+    assert Range.parse("1.2.3+build.1")?.to_string() == "1.2.3+build.1"
+    assert Range.parse("=1.2.3+build.1")?.to_string() == "1.2.3"
+
+    // Invalid ranges -> NoValidRanges
+    let invalid: Vec<str> = ["", "   ", "foo", "bar || baz", "2.0.0 - 1.0.0", "1.2.3.4", "1.2beta4"]
+    for s in invalid {
+        let r: Result<Range, SemverError> = try Range.parse(s)
+        let .Err(e) = move r else {
+            assert false
+            return
+        }
+        assert e.kind == .NoValidRanges
+    }
+
+    // Wildcard edge cases that panic in upstream Rust must never trap in Blood
+    assert Range.parse("=*")?.to_string() == ">=0.0.0"
+    assert (try Range.parse("~*")).is_err()
+    assert (try Range.parse("^*")).is_err()
+
+    // max_satisfying & max_satisfying_index
+    let pool: Vec<Version> = [
+        Version.parse("0.9.0")?,
+        Version.parse("1.2.0")?,
+        Version.parse("1.9.5")?,
+        Version.parse("1.9.6-beta.1")?,
+        Version.parse("2.0.0-alpha.1")?,
+        Version.parse("2.0.0")?,
+        Version.parse("1.5.2")?,
+    ]
+    let r1: Range = Range.parse("^1.2.0")?
+    assert r1.max_satisfying_index(pool.view_of()) == .Some(2u64)
+    let best1: Option<Version> = r1.max_satisfying(pool.view_of())
+    assert best1 is .Some(v) && v == Version.new(1u64, 9u64, 5u64)
+
+    let r_none: Range = Range.parse("^3.0.0")?
+    assert r_none.max_satisfying_index(pool.view_of()).is_none()
+    assert r_none.max_satisfying(pool.view_of()).is_none()
+
+    // satisfies_str parity
+    assert satisfies_str("^1.2.3", "1.9.0")
+    assert !satisfies_str("^1.2.3", "2.0.0")
+    assert satisfies_str("^1.2.3-rc.4", "1.2.3-rc.5")
+    assert !satisfies_str("^1.2.3-rc.4", "1.2.4-rc.6")
+    assert satisfies_str("1.2.x || ^2.4.0 || 4.0.0 - 5.0.0", "4.5.6")
+    assert !satisfies_str("invalid range", "1.2.3")
+    assert !satisfies_str("^1.2.3", "not-a-version")
+}

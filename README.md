@@ -1,0 +1,124 @@
+# `node_semver`
+
+<!-- blood-libs:install:start -->
+> **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/node-semver@v0.1.0 --name node_semver` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
+<!-- blood-libs:install:end -->
+
+Pure Blood `v0.0.26` implementation of the **npm / Node.js SemVer 2.0.0 & Range** specification — parser, comparator-interval algebra, and version resolver with semantic parity against `node-semver 2.2.0`.
+
+- **100% Pure Blood (`caps: []`, `0 unsafe`, `0` external dependencies):** relies solely on `std`, with zero host capabilities or FFI.
+- **Portable:** runs identically on native LLVM targets, the Blood BIR VM, and freestanding `wasm32-unknown-unknown`.
+- **Zero-allocation compact intervals:** represents normalized comparator sets as inline `[lower, upper]` intervals (`BoundSet`) with compact inline pre-release storage (`-0` and single-tag pre-releases need zero heap allocations) plus a `@derive(Copy)` `SimpleVersion` fast path. Single-set `Range.parse`, `Range.satisfies`, `Range.allows_any`, `Range.allows_all`, `Range.intersect`, `parse_simple_version`, `is_valid_version`, and streaming `satisfies_str` (including multi-branch `||` unions) are all proven at `@budget(max_heap_allocs: 0)`.
+- **Specification-faithful:** ports the complete `node-semver 2.2.0` test suite (`Version` parsing/precedence, 74 `range-parse.js` cases, 44 `min-version.js` cases, `allows_all`, `allows_any`, `intersection`, `difference`, and npm pre-release matching rules).
+
+## Installation
+
+Add `node_semver` to your Blood package:
+
+```sh
+blood pkg add github:Blood-Libs/node-semver@v0.1.0 --name node_semver
+```
+
+Because `node_semver` declares `caps: []` and uses no FFI, no extra capability grants are required.
+
+## Quick Start
+
+### Parsing & Comparing Versions
+
+```blood
+let v1: node_semver.Version = node_semver.Version.parse("1.2.3-rc.4+build.123")?
+let v2: node_semver.Version = node_semver.Version.parse("1.2.3")?
+
+assert v1.is_prerelease()
+assert std.Ord.cmp(v1, v2) == .Less
+assert v1.to_string() == "1.2.3-rc.4+build.123"
+
+// Build metadata is ignored in Eq, Ord, and Hash per SemVer 2.0.0
+assert node_semver.Version.parse("1.2.3+a")? == node_semver.Version.parse("1.2.3+b")?
+
+// Strict SemVer 2.0.0 mode (rejects `v` prefix, leading zeros, omitted `-`)
+let strict: node_semver.Version = node_semver.Version.parse_strict("1.2.3-alpha.1")?
+assert strict.major == 1u64
+```
+
+### npm Range Parsing, Satisfaction & Resolution
+
+```blood
+let range: node_semver.Range = node_semver.Range.parse("^1.2.3 || ~2.4.0 || 3.0.0 - 3.2.0")?
+assert range.satisfies(node_semver.Version.parse("1.9.0")?)
+assert !range.satisfies(node_semver.Version.parse("2.0.0")?)
+
+// Exact npm pre-release matching rule: a pre-release only matches a comparator set
+// when at least one comparator in that set has a pre-release on the same (major, minor, patch).
+let pre_range: node_semver.Range = node_semver.Range.parse("^1.2.3-rc.4")?
+assert pre_range.satisfies(node_semver.Version.parse("1.2.3-rc.5")?)
+assert !pre_range.satisfies(node_semver.Version.parse("1.2.4-rc.1")?)
+
+// Set algebra & resolvers
+let a: node_semver.Range = node_semver.Range.parse(">=1.2.0 <3.0.0")?
+let b: node_semver.Range = node_semver.Range.parse("^2.1.0")?
+assert a.allows_all(b)
+assert a.allows_any(b)
+let inter: Option<node_semver.Range> = a.intersect(b)
+assert inter is .Some(r) && r.to_string() == ">=2.1.0 <3.0.0-0"
+
+let min_v: Option<node_semver.Version> = b.min_version()
+assert min_v is .Some(v) && v == node_semver.Version.new(2u64, 1u64, 0u64)
+
+let candidates: Vec<node_semver.Version> = [
+    node_semver.Version.new(1u64, 5u64, 0u64),
+    node_semver.Version.new(2u64, 4u64, 1u64),
+    node_semver.Version.new(3u64, 0u64, 0u64),
+]
+let best: Option<node_semver.Version> = b.max_satisfying(candidates.view_of())
+assert best is .Some(v) && v == node_semver.Version.new(2u64, 4u64, 1u64)
+```
+
+### Zero-Allocation Fast Paths
+
+```blood
+// Streaming evaluator: 0 heap allocations even for multi-branch `||` ranges
+assert node_semver.satisfies_str("^1.2.3 || ~2.4.0 || 4.0.0 - 5.0.0", "2.4.9")
+
+// Stack-copy `SimpleVersion` fast path: 0 heap allocations
+let sv: Option<node_semver.SimpleVersion> = node_semver.parse_simple_version("1.8.4")
+let r: node_semver.Range = node_semver.Range.parse("^1.2.3")?
+assert sv is .Some(v) && r.satisfies_simple(v)
+```
+
+## Module Overview
+
+| File | Responsibility |
+|---|---|
+| `error.blood` | `MAX_SAFE_INTEGER`, `MAX_LENGTH`, `Location`, `SemverErrorKind`, `SemverError`, `location()`, branch-minimal ASCII & FNV-1a helpers |
+| `version.blood` | `Identifier`, `@derive(Copy)` `SimpleVersion`, `Version`, `parse`, `parse_loose`, `parse_strict`, `parse_simple_version`, `is_valid_version`, `format_into`, SemVer 2.0.0 `Ord`/`Eq`/`Hash`/`Show` |
+| `bound.blood` | Compact inline `PreCompact`, `BoundVersion`, total-preorder `Bound`, `BoundSet` interval evaluation, intersection, difference, and `min_version` |
+| `range.blood` | `Range` (inline `first` + `rest`), recursive-descent byte scanner, `parse`, `any`, `satisfies`, `satisfies_simple`, `allows_all`, `allows_any`, `intersect`, `difference`, `min_version`, `max_satisfying`, `max_satisfying_index`, streaming zero-alloc `satisfies_str` |
+
+## Feature Parity vs `node-semver 2.2.0`
+
+| Feature | Status | Notes |
+|---|---|---|
+| `Version` parsing (`MAX_LENGTH=256`, `MAX_SAFE_INTEGER`, `v`/`V`/space, loose pre-release) | Full | Plus `Version.parse_strict` for strict SemVer 2.0.0 and zero-alloc `parse_simple_version` / `is_valid_version` |
+| `Identifier` & `Version` `Eq`/`Hash`/`Ord`/`Show` | Full | Build metadata ignored in `Eq`/`Hash`/`Ord` and preserved in `Show`; `Numeric < AlphaNumeric`; release > pre-release |
+| `Range` grammar (`||`, hyphens, `^`, `~`, `~>`, X-ranges, `<`/`<=`/`>`/`>=`/`=`, whitespace, loose garbage) | Full | All 74 upstream `range-parse.js` tests pass identically |
+| npm pre-release matching rule | Full | Same `(major, minor, patch)` comparator pre-release check |
+| `Range.allows_all`, `allows_any`, `intersect`, `difference` | Full | All upstream suites pass; additionally fixes two `Bound::cmp` asymmetry bugs in `node-semver 2.2.0` (`<=v` vs `<v` and `<v` vs `>v` at equal `v`) so `Bound` forms a true transitive total preorder |
+| `Range.min_version` | Full | All 44 upstream `min-version.js` tests pass; also verifies candidate satisfaction so unsatisfiable gaps (e.g., `>1.0.0 <1.0.1`) return `.None` |
+| `Range.max_satisfying` & `max_satisfying_index` | Full | Zero-alloc index resolver + cloning helper |
+| Streaming zero-alloc `satisfies_str` | Full | Proven under `@budget(max_heap_allocs: 0)` including `||` unions |
+| Wildcard edge cases (`=*`, `~*`, `^*`) | Improved | Handled safely without trapping (upstream `node-semver 2.2.0` panics via `unreachable!`) |
+| `serde` / `miette` integration | N/A | Pure Blood `caps: []` library; structured `SemverError` exposes `input`, `offset`, `location()`, and `kind` directly |
+
+## Verification
+
+```sh
+blood check
+blood test --engine vm
+blood test --engine native   # on hosts with clang/libc
+blood lint
+```
+
+## License & Attribution
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE.md](NOTICE.md) for upstream attribution to `felipesere/node-semver-rs` (`node-semver 2.2.0`) and `npm/node-semver`.

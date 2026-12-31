@@ -1,0 +1,9 @@
+/// Pure Blood npm / Node.js SemVer 2.0 & Range parser, evaluator, and resolver (`node_semver`),
+/// achieving semantic parity with `node-semver 2.2.0`.
+/// Zero capabilities (`caps: []`), zero `unsafe`, zero external dependencies, freestanding `wasm32-unknown-unknown`.
+Package {
+    name: "node_semver"
+    version: "0.1.0"
+    src: "."
+    caps: []
+}
