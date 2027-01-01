@@ -1,8 +1,18 @@
 # `node_semver`
 
-<!-- blood-libs:install:start -->
-> **Install (Blood `v0.0.26`):** `blood pkg add github:Blood-Libs/node-semver@v0.1.0 --name node_semver` · Pure Blood (`caps: []`, `0 unsafe`, native + freestanding `wasm32-unknown-unknown`).
-<!-- blood-libs:install:end -->
+<!-- blood-libs:header:start -->
+<p align="left"><a href="https://github.com/Blood-Libs/node-semver/actions/workflows/ci.yml"><img src="https://github.com/Blood-Libs/node-semver/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://raw.githubusercontent.com/Blood-Libs/.github/main/assets/badges/blood-v0026.svg" alt="Blood v0.0.26"> <img src="https://raw.githubusercontent.com/Blood-Libs/.github/main/assets/badges/caps-empty.svg" alt="caps: []"> <img src="https://raw.githubusercontent.com/Blood-Libs/.github/main/assets/badges/unsafe-zero.svg" alt="0 unsafe"> <img src="https://raw.githubusercontent.com/Blood-Libs/.github/main/assets/badges/wasm-freestanding.svg" alt="wasm32 0 imports"> <img src="https://raw.githubusercontent.com/Blood-Libs/.github/main/assets/badges/license-apache2.svg" alt="Apache-2.0"></p>
+
+> **Install (`Blood v0.0.26`):** `blood pkg add github:Blood-Libs/node-semver@v0.1.0 --name node_semver`
+> **Docs & Benchmarks:** [blood-libs.github.io/node-semver/](https://blood-libs.github.io/node-semver/) · **Catalog:** [Blood-Libs Catalog](https://github.com/Blood-Libs/.github/blob/main/CATALOG.md) · **All 340 benchmarks:** [Blood-Libs/benchmarks](https://github.com/Blood-Libs/benchmarks) · **Category:** Parsers, Queries & Languages
+
+| Target | Blood `v0.0.26` | Rust `1.101` | Delta |
+|---|---:|---:|---|
+| Native x86_64 | 0.815 ms | 1.281 ms | **Blood 1.57× faster** |
+| WASM32 `Oz` gz | 24.4 KiB | 31.5 KiB | -22% |
+| Native ELF / RSS | 215.8 KiB / 1872 KiB | 373.8 KiB / 2272 KiB | -42% ELF |
+| LLVM Tests | 27/27 passed (16.50s) | N/A | `0 failed` |
+<!-- blood-libs:header:end -->
 
 Pure Blood `v0.0.26` implementation of the **npm / Node.js SemVer 2.0.0 & Range** specification — parser, comparator-interval algebra, and version resolver with semantic parity against `node-semver 2.2.0`.
 
