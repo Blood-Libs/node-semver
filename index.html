@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>node-semver | Blood-Libs Pure Blood Library</title>
+  <meta name="description" content="node-semver (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-dep npm / Node.js SemVer 2.0.0 &amp; Range parser, interval algebra (satisfies, allo">
+  <link rel="canonical" href="https://blood-libs.github.io/node-semver/">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Blood-Libs">
+  <meta property="og:title" content="node-semver | Blood-Libs Pure Blood Library">
+  <meta property="og:description" content="node-semver (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-dep npm / Node.js SemVer 2.0.0 &amp; Range parser, interval algebra (satisfies, allo">
+  <meta property="og:url" content="https://blood-libs.github.io/node-semver/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="node-semver | Blood-Libs Pure Blood Library">
+  <meta name="twitter:description" content="node-semver (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-dep npm / Node.js SemVer 2.0.0 &amp; Range parser, interval algebra (satisfies, allo">
+  <script>(function(){try{var t=localStorage.getItem("blood-libs-theme");if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+  <link rel="stylesheet" href="./style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "node-semver", "description": "Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-dep npm / Node.js SemVer 2.0.0 & Range parser, interval algebra (satisfies, allows_any, allows_all, intersect, difference, min_version, max_satisfying), @budget(max_heap_allocs: 0) & node-semver 2.2.0 parity", "version": "v0.1.0", "programmingLanguage": "Blood", "codeRepository": "https://github.com/Blood-Libs/node-semver", "url": "https://blood-libs.github.io/node-semver/", "license": "https://opensource.org/licenses/Apache-2.0", "keywords": ["blood", "blood-lang", "node-semver", "npm", "semver", "version-ranges", "wasm32", "zero-alloc", "zero-unsafe"], "dateModified": "2026-12-31"}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="live-status" class="sr-only" aria-live="polite"></div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a class="brand" href="../"><svg class="brand-mark" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#161513"/><path d="M16 5.5 L24.5 17.5 A8.8 8.8 0 1 1 7.5 17.5 Z" fill="#9E1B24"/><path d="M16 5.5 L24.5 17.5 A8.8 8.8 0 0 1 16 26.3 Z" fill="#C9333E"/><path d="M16 11 L20 17.2 A4.2 4.2 0 0 1 16 21.8 Z" fill="#F7F6F3" fill-opacity="0.22"/></svg><span>Blood-Libs</span></a>
+        <span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current">node-semver</span>
+      </div>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="#install">Install</a><a href="#benchmarks">Benchmarks</a><a href="#documentation">Docs</a><a href="#api">API</a><a href="#changelog">Changelog</a><a href="https://github.com/Blood-Libs/node-semver" rel="noopener">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme">
+          <span class="theme-label">Dark</span>
+        </button>
+        <button type="button" class="icon-btn menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    
+    <section class="masthead">
+      <div class="container">
+        <h1>node-semver</h1>
+        <p class="masthead-sub">Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-dep npm / Node.js SemVer 2.0.0 &amp; Range parser, interval algebra (satisfies, allows_any, allows_all, intersect, difference, min_version, max_satisfying), @budget(max_heap_allocs: 0) &amp; node-semver 2.2.0 parity</p>
+        <div class="meta-line"><span>Version <strong class="mono">v0.1.0</strong></span><span>License <strong>Apache-2.0</strong></span><span>Purity <strong class="mono">caps: []</strong>, 0 unsafe</span><span>Target <strong class="mono">wasm32-unknown-unknown</strong></span><span>Tests <strong class="tnum">27/27 native passed</strong> (16.50s)</span><span>Upstream <strong>node-semver 2.2.0</strong></span></div>
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/Blood-Libs/node-semver" rel="noopener">View source on GitHub</a>
+          <a class="btn-quiet" href="https://github.com/Blood-Libs/node-semver/releases/tag/v0.1.0" rel="noopener">Release v0.1.0</a>
+          <a class="btn-quiet" href="../benchmarks/">All benchmarks</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="container">
+      <section class="section" id="install">
+        <h2>Install</h2>
+        <p class="section-lead">Requires Blood <span class="mono">v0.0.26</span>. Core library declares <span class="mono">caps: []</span> and uses zero <span class="mono">unsafe</span> blocks.</p>
+        <div class="install-grid">
+          <div class="copy-block">
+            <div class="copy-head">
+              <span class="mono">CLI (blood pkg add)</span>
+              <button type="button" class="copy-btn" data-copy="install-cmd" aria-label="Copy install command">Copy</button>
+            </div>
+            <pre><code id="install-cmd"><span class="tok-kw">blood</span> <span class="tok-kw">pkg</span> <span class="tok-kw">add</span> github:Blood-Libs/<span class="tok-kw">node</span>-semver@v0.1.0 --name node_semver</code></pre>
+          </div>
+          <div class="copy-block">
+            <div class="copy-head">
+              <span class="mono">package.blood</span>
+              <button type="button" class="copy-btn" data-copy="pkg-blood-snip" aria-label="Copy package.blood snippet">Copy</button>
+            </div>
+            <pre><code id="pkg-blood-snip"><span class="tok-kw">Package</span> {
+    name: <span class="tok-str">&quot;my_app&quot;</span>
+    src: <span class="tok-str">&quot;.&quot;</span>
+    deps: [<span class="tok-kw">Dep</span> { name: <span class="tok-str">&quot;node_semver&quot;</span>, caps: [] }]
+    caps: []
+}</code></pre>
+          </div>
+        </div>
+      </section>
+
+      
+        <section class="section" id="benchmarks">
+          <h2>Benchmarks vs Rust 1.101</h2>
+          <p class="section-lead">Measured on AMD Ryzen 9 9950X3D (Ubuntu 24.04, Blood v0.0.26, rustc 1.101.0) with deterministic fixtures and exact FNV-1a parity checksums. Full suite in <a href="../benchmarks/">Blood-Libs Benchmarks</a>.</p>
+          <div class="bench-grid">
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native x86_64 latency</span>
+                <span class="bench-verdict is-blood">Blood 1.57x faster</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:63.6%"></div></div><span class="bar-val">0.815 ms</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">1.281 ms</span></div>
+              <p class="bench-note">39 iters per sample, 15 ABBA rounds, lower is faster.</p>
+            </div>
+            
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">WASM32 freestanding (Node v22 V8)</span>
+                <span class="bench-verdict is-blood">Blood 1.39x faster</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:72.0%"></div></div><span class="bar-val">1.445 ms</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">2.007 ms</span></div>
+              <p class="bench-note">20 iters per sample, 0 host imports, lower is faster.</p>
+            </div>
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native ELF binary size</span>
+                <span class="bench-verdict is-blood">-42% vs Rust</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:57.7%"></div></div><span class="bar-val">215.8 KiB</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">373.8 KiB</span></div>
+              <p class="bench-note">WASM Oz gzip: <strong>24.4 KiB</strong> vs Rust 31.5 KiB (-22%)</p>
+            </div>
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native peak RSS</span>
+                <span class="bench-verdict is-blood">-18% vs Rust</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:82.4%"></div></div><span class="bar-val">1872 KiB</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">2272 KiB</span></div>
+              <p class="bench-note">Measured with default overflow traps enabled in Blood.</p>
+            </div>
+          </div>
+          
+          <div class="verify-box">
+            <div><span class="verify-label">Fixture size</span><span class="verify-val">8411 bytes</span></div>
+            <div><span class="verify-label">FNV-1a parity checksum</span><span class="verify-val">2164584451683077093</span></div>
+            <div><span class="verify-label">5x liveness scaling</span><span class="verify-val">Blood 4.99x / Rust 5.07x</span></div>
+            <div style="grid-column: 1 / -1;"><span class="verify-label">Fixture SHA-256</span><span class="verify-val">6236dc5d7ee2d320c595db676b3c3a8043b4c7612050f6cac02f07f13205eb92</span></div>
+          </div>
+          <div class="caveat-box"><strong>Methodology note</strong><p><strong>Blood is 1.57× faster natively</strong> (<code>0.815 ms</code> vs <code>1.281 ms</code>) and <strong>Blood is 1.39× faster in WASM32</strong> (-22% <code>Oz</code> gz), with <code>0 unsafe</code>, <code>caps: []</code>, -42% native ELF, and -18% Peak RSS.</p></div>
+        </section>
+
+      <section class="section" id="documentation">
+        <h2>Documentation</h2>
+        <div class="prose"><p>Pure Blood <code>v0.0.26</code> implementation of the <strong>npm / Node.js SemVer 2.0.0 &amp; Range</strong> specification — parser, comparator-interval algebra, and version resolver with semantic parity against <code>node-semver 2.2.0</code>.</p>
+<ul><li><strong>100% Pure Blood (<code>caps: []</code>, <code>0 unsafe</code>, <code>0</code> external dependencies):</strong> relies solely on <code>std</code>, with zero host capabilities or FFI.</li><li><strong>Portable:</strong> runs identically on native LLVM targets, the Blood BIR VM, and freestanding <code>wasm32-unknown-unknown</code>.</li><li><strong>Zero-allocation compact intervals:</strong> represents normalized comparator sets as inline <code>[lower, upper]</code> intervals (<code>BoundSet</code>) with compact inline pre-release storage (<code>-0</code> and single-tag pre-releases need zero heap allocations) plus a <code>@derive(Copy)</code> <code>SimpleVersion</code> fast path. Single-set <code>Range.parse</code>, <code>Range.satisfies</code>, <code>Range.allows_any</code>, <code>Range.allows_all</code>, <code>Range.intersect</code>, <code>parse_simple_version</code>, <code>is_valid_version</code>, and streaming <code>satisfies_str</code> (including multi-branch <code>||</code> unions) are all proven at <code>@budget(max_heap_allocs: 0)</code>.</li><li><strong>Specification-faithful:</strong> ports the complete <code>node-semver 2.2.0</code> test suite (<code>Version</code> parsing/precedence, 74 <code>range-parse.js</code> cases, 44 <code>min-version.js</code> cases, <code>allows_all</code>, <code>allows_any</code>, <code>intersection</code>, <code>difference</code>, and npm pre-release matching rules).</li></ul>
+<h2 id="doc-installation">Installation<a class="heading-anchor" href="#doc-installation" aria-label="Link to section">#</a></h2>
+<p>Add <code>node_semver</code> to your Blood package:</p>
+<div class="copy-block"><div class="copy-head"><span class="mono">sh</span><button type="button" class="copy-btn" data-copy="doc-code-1" aria-label="Copy sh snippet">Copy</button></div><pre><code id="doc-code-1"><span class="tok-kw">blood</span> <span class="tok-kw">pkg</span> <span class="tok-kw">add</span> github:Blood-Libs/<span class="tok-kw">node</span>-semver@v0.1.0 --name node_semver</code></pre></div>
+<p>Because <code>node_semver</code> declares <code>caps: []</code> and uses no FFI, no extra capability grants are required.</p>
+<h2 id="doc-quick-start">Quick Start<a class="heading-anchor" href="#doc-quick-start" aria-label="Link to section">#</a></h2>
+<h3 id="doc-parsing-comparing-versions">Parsing &amp; Comparing Versions<a class="heading-anchor" href="#doc-parsing-comparing-versions" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-2" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-2"><span class="tok-kw">let</span> v1: node_semver.Version = node_semver.Version.parse(<span class="tok-str">&quot;1.2.3-rc.4+build.123&quot;</span>)?
+<span class="tok-kw">let</span> v2: node_semver.Version = node_semver.Version.parse(<span class="tok-str">&quot;1.2.3&quot;</span>)?
+
+<span class="tok-kw">assert</span> v1.is_prerelease()
+<span class="tok-kw">assert</span> std.Ord.cmp(v1, v2) == .Less
+<span class="tok-kw">assert</span> v1.to_string() == <span class="tok-str">&quot;1.2.3-rc.4+build.123&quot;</span>
+
+<span class="tok-com">// Build metadata is ignored in Eq, Ord, and Hash per SemVer 2.0.0</span>
+<span class="tok-kw">assert</span> node_semver.Version.parse(<span class="tok-str">&quot;1.2.3+a&quot;</span>)? == node_semver.Version.parse(<span class="tok-str">&quot;1.2.3+b&quot;</span>)?
+
+<span class="tok-com">// Strict SemVer 2.0.0 mode (rejects `v` prefix, leading zeros, omitted `-`)</span>
+<span class="tok-kw">let</span> strict: node_semver.Version = node_semver.Version.parse_strict(<span class="tok-str">&quot;1.2.3-alpha.1&quot;</span>)?
+<span class="tok-kw">assert</span> strict.major == <span class="tok-num">1u64</span></code></pre></div>
+<h3 id="doc-npm-range-parsing-satisfaction-resolution">npm Range Parsing, Satisfaction &amp; Resolution<a class="heading-anchor" href="#doc-npm-range-parsing-satisfaction-resolution" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-3" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-3"><span class="tok-kw">let</span> range: node_semver.Range = node_semver.Range.parse(<span class="tok-str">&quot;^1.2.3 || ~2.4.0 || 3.0.0 - 3.2.0&quot;</span>)?
+<span class="tok-kw">assert</span> range.satisfies(node_semver.Version.parse(<span class="tok-str">&quot;1.9.0&quot;</span>)?)
+<span class="tok-kw">assert</span> !range.satisfies(node_semver.Version.parse(<span class="tok-str">&quot;2.0.0&quot;</span>)?)
+
+<span class="tok-com">// Exact npm pre-release matching rule: a pre-release only matches a comparator set</span>
+<span class="tok-com">// when at least one comparator in that set has a pre-release on the same (major, minor, patch).</span>
+<span class="tok-kw">let</span> pre_range: node_semver.Range = node_semver.Range.parse(<span class="tok-str">&quot;^1.2.3-rc.4&quot;</span>)?
+<span class="tok-kw">assert</span> pre_range.satisfies(node_semver.Version.parse(<span class="tok-str">&quot;1.2.3-rc.5&quot;</span>)?)
+<span class="tok-kw">assert</span> !pre_range.satisfies(node_semver.Version.parse(<span class="tok-str">&quot;1.2.4-rc.1&quot;</span>)?)
+
+<span class="tok-com">// Set algebra &amp; resolvers</span>
+<span class="tok-kw">let</span> a: node_semver.Range = node_semver.Range.parse(<span class="tok-str">&quot;&gt;=1.2.0 &lt;3.0.0&quot;</span>)?
+<span class="tok-kw">let</span> b: node_semver.Range = node_semver.Range.parse(<span class="tok-str">&quot;^2.1.0&quot;</span>)?
+<span class="tok-kw">assert</span> a.allows_all(b)
+<span class="tok-kw">assert</span> a.allows_any(b)
+<span class="tok-kw">let</span> inter: <span class="tok-type">Option</span>&lt;node_semver.Range&gt; = a.intersect(b)
+<span class="tok-kw">assert</span> inter is .Some(r) &amp;&amp; r.to_string() == <span class="tok-str">&quot;&gt;=2.1.0 &lt;3.0.0-0&quot;</span>
+
+<span class="tok-kw">let</span> min_v: <span class="tok-type">Option</span>&lt;node_semver.Version&gt; = b.min_version()
+<span class="tok-kw">assert</span> min_v is .Some(v) &amp;&amp; v == node_semver.Version.new(<span class="tok-num">2u64</span>, <span class="tok-num">1u64</span>, <span class="tok-num">0u64</span>)
+
+<span class="tok-kw">let</span> candidates: <span class="tok-type">Vec</span>&lt;node_semver.Version&gt; = [
+    node_semver.Version.new(<span class="tok-num">1u64</span>, <span class="tok-num">5u64</span>, <span class="tok-num">0u64</span>),
+    node_semver.Version.new(<span class="tok-num">2u64</span>, <span class="tok-num">4u64</span>, <span class="tok-num">1u64</span>),
+    node_semver.Version.new(<span class="tok-num">3u64</span>, <span class="tok-num">0u64</span>, <span class="tok-num">0u64</span>),
+]
+<span class="tok-kw">let</span> best: <span class="tok-type">Option</span>&lt;node_semver.Version&gt; = b.max_satisfying(candidates.view_of())
+<span class="tok-kw">assert</span> best is .Some(v) &amp;&amp; v == node_semver.Version.new(<span class="tok-num">2u64</span>, <span class="tok-num">4u64</span>, <span class="tok-num">1u64</span>)</code></pre></div>
+<h3 id="doc-zero-allocation-fast-paths">Zero-Allocation Fast Paths<a class="heading-anchor" href="#doc-zero-allocation-fast-paths" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-4" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-4"><span class="tok-com">// Streaming evaluator: 0 heap allocations even for multi-branch `||` ranges</span>
+<span class="tok-kw">assert</span> node_semver.satisfies_str(<span class="tok-str">&quot;^1.2.3 || ~2.4.0 || 4.0.0 - 5.0.0&quot;</span>, <span class="tok-str">&quot;2.4.9&quot;</span>)
+
+<span class="tok-com">// Stack-copy `SimpleVersion` fast path: 0 heap allocations</span>
+<span class="tok-kw">let</span> sv: <span class="tok-type">Option</span>&lt;node_semver.SimpleVersion&gt; = node_semver.parse_simple_version(<span class="tok-str">&quot;1.8.4&quot;</span>)
+<span class="tok-kw">let</span> r: node_semver.Range = node_semver.Range.parse(<span class="tok-str">&quot;^1.2.3&quot;</span>)?
+<span class="tok-kw">assert</span> sv is .Some(v) &amp;&amp; r.satisfies_simple(v)</code></pre></div>
+<h2 id="doc-module-overview">Module Overview<a class="heading-anchor" href="#doc-module-overview" aria-label="Link to section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>File</th><th>Responsibility</th></tr></thead><tbody><tr><td><code>error.blood</code></td><td><code>MAX_SAFE_INTEGER</code>, <code>MAX_LENGTH</code>, <code>Location</code>, <code>SemverErrorKind</code>, <code>SemverError</code>, <code>location()</code>, branch-minimal ASCII &amp; FNV-1a helpers</td></tr><tr><td><code>version.blood</code></td><td><code>Identifier</code>, <code>@derive(Copy)</code> <code>SimpleVersion</code>, <code>Version</code>, <code>parse</code>, <code>parse_loose</code>, <code>parse_strict</code>, <code>parse_simple_version</code>, <code>is_valid_version</code>, <code>format_into</code>, SemVer 2.0.0 <code>Ord</code>/<code>Eq</code>/<code>Hash</code>/<code>Show</code></td></tr><tr><td><code>bound.blood</code></td><td>Compact inline <code>PreCompact</code>, <code>BoundVersion</code>, total-preorder <code>Bound</code>, <code>BoundSet</code> interval evaluation, intersection, difference, and <code>min_version</code></td></tr><tr><td><code>range.blood</code></td><td><code>Range</code> (inline <code>first</code> + <code>rest</code>), recursive-descent byte scanner, <code>parse</code>, <code>any</code>, <code>satisfies</code>, <code>satisfies_simple</code>, <code>allows_all</code>, <code>allows_any</code>, <code>intersect</code>, <code>difference</code>, <code>min_version</code>, <code>max_satisfying</code>, <code>max_satisfying_index</code>, streaming zero-alloc <code>satisfies_str</code></td></tr></tbody></table></div>
+<h2 id="doc-feature-parity-vs-node-semver-220">Feature Parity vs <code>node-semver 2.2.0</code><a class="heading-anchor" href="#doc-feature-parity-vs-node-semver-220" aria-label="Link to section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Status</th><th>Notes</th></tr></thead><tbody><tr><td><code>Version</code> parsing (<code>MAX_LENGTH=256</code>, <code>MAX_SAFE_INTEGER</code>, <code>v</code>/<code>V</code>/space, loose pre-release)</td><td>Full</td><td>Plus <code>Version.parse_strict</code> for strict SemVer 2.0.0 and zero-alloc <code>parse_simple_version</code> / <code>is_valid_version</code></td></tr><tr><td><code>Identifier</code> &amp; <code>Version</code> <code>Eq</code>/<code>Hash</code>/<code>Ord</code>/<code>Show</code></td><td>Full</td><td>Build metadata ignored in <code>Eq</code>/<code>Hash</code>/<code>Ord</code> and preserved in <code>Show</code>; <code>Numeric &lt; AlphaNumeric</code>; release &gt; pre-release</td></tr><tr><td><code>Range</code> grammar (`</td><td></td><td><code>, hyphens, </code>^<code>, </code>~<code>, </code>~&gt;<code>, X-ranges, </code>&lt;<code>/</code>&lt;=<code>/</code>&gt;<code>/</code>&gt;=<code>/</code>=`, whitespace, loose garbage)</td><td>Full</td><td>All 74 upstream <code>range-parse.js</code> tests pass identically</td></tr><tr><td>npm pre-release matching rule</td><td>Full</td><td>Same <code>(major, minor, patch)</code> comparator pre-release check</td></tr><tr><td><code>Range.allows_all</code>, <code>allows_any</code>, <code>intersect</code>, <code>difference</code></td><td>Full</td><td>All upstream suites pass; additionally fixes two <code>Bound::cmp</code> asymmetry bugs in <code>node-semver 2.2.0</code> (<code>&lt;=v</code> vs <code>&lt;v</code> and <code>&lt;v</code> vs <code>&gt;v</code> at equal <code>v</code>) so <code>Bound</code> forms a true transitive total preorder</td></tr><tr><td><code>Range.min_version</code></td><td>Full</td><td>All 44 upstream <code>min-version.js</code> tests pass; also verifies candidate satisfaction so unsatisfiable gaps (e.g., <code>&gt;1.0.0 &lt;1.0.1</code>) return <code>.None</code></td></tr><tr><td><code>Range.max_satisfying</code> &amp; <code>max_satisfying_index</code></td><td>Full</td><td>Zero-alloc index resolver + cloning helper</td></tr><tr><td>Streaming zero-alloc <code>satisfies_str</code></td><td>Full</td><td>Proven under <code>@budget(max_heap_allocs: 0)</code> including `</td><td></td><td>` unions</td></tr><tr><td>Wildcard edge cases (<code>=*</code>, <code>~*</code>, <code>^*</code>)</td><td>Improved</td><td>Handled safely without trapping (upstream <code>node-semver 2.2.0</code> panics via <code>unreachable!</code>)</td></tr><tr><td><code>serde</code> / <code>miette</code> integration</td><td>N/A</td><td>Pure Blood <code>caps: []</code> library; structured <code>SemverError</code> exposes <code>input</code>, <code>offset</code>, <code>location()</code>, and <code>kind</code> directly</td></tr></tbody></table></div>
+<h2 id="doc-verification">Verification<a class="heading-anchor" href="#doc-verification" aria-label="Link to section">#</a></h2>
+<div class="copy-block"><div class="copy-head"><span class="mono">sh</span><button type="button" class="copy-btn" data-copy="doc-code-5" aria-label="Copy sh snippet">Copy</button></div><pre><code id="doc-code-5"><span class="tok-kw">blood</span> <span class="tok-kw">check</span>
+<span class="tok-kw">blood</span> <span class="tok-kw">test</span> --engine vm
+<span class="tok-kw">blood</span> <span class="tok-kw">test</span> --engine native   <span class="tok-com"># on hosts with clang/libc</span>
+<span class="tok-kw">blood</span> <span class="tok-kw">lint</span></code></pre></div>
+<h2 id="doc-benchmarks-blood-v0026-pkg-v010-vs-rust-1101">Benchmarks (Blood <code>v0.0.26</code> / pkg <code>v0.1.0</code> vs Rust <code>1.101</code>)<a class="heading-anchor" href="#doc-benchmarks-blood-v0026-pkg-v010-vs-rust-1101" aria-label="Link to section">#</a></h2>
+<p>Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/<code>wasm-ld</code> 18.1.3, <code>rustc 1.101.0</code>, Node.js v22.24.0 V8, <code>wasm-opt</code> 108, <code>gzip -9 -n</code>) against <code>node-semver</code> 2.2.0 using identical fixtures, identical FNV-1a 64-bit output checksums (<code>2164584451683077093</code>), ABBA interleaving, and <code>5×</code> liveness gates. Full harness and all 330 libraries: <a href="../benchmarks/"><code>Blood-Libs/benchmarks</code></a>.</p>
+<p><strong>Workload:</strong> 317-node-semver Benchmark Workload (npm / Node.js SemVer 2.0 &amp; Range Parsing, Satisfaction Matrix, Set Algebra &amp; Resolution)</p>
+<div class="table-wrap"><table><thead><tr><th>Metric</th><th class="num">Blood <code>v0.0.26</code> (<code>0 unsafe</code>)</th><th class="num">Rust <code>1.101</code> (<code>lto=fat</code>)</th><th>Comparison</th></tr></thead><tbody><tr><td><strong>Native x86_64 speed</strong> (median, 15 ABBA)</td><td class="num">0.815 ms/call</td><td class="num">1.281 ms/call</td><td><strong>Blood 1.57× faster</strong></td></tr><tr><td><strong>Native Peak RSS</strong> (<code>/usr/bin/time -v</code>)</td><td class="num">1872 KiB</td><td class="num">2272 KiB</td><td>-18%</td></tr><tr><td><strong>Native ELF binary</strong> (stripped release)</td><td class="num">215.8 KiB</td><td class="num">373.8 KiB</td><td>-42%</td></tr><tr><td><strong>Release build time</strong> (cold)</td><td class="num">2.1s</td><td class="num">15.6s</td><td>7.4× faster Blood build</td></tr><tr><td><strong>WASM32 speed</strong> (Node V8, 0 host imports)</td><td class="num">1.445 ms/call</td><td class="num">2.007 ms/call</td><td><strong>Blood 1.39× faster</strong></td></tr><tr><td><strong>WASM32 <code>speed</code> size</strong> (raw / <code>gzip -9 -n</code>)</td><td class="num">95.4 KiB / <strong>32.0 KiB</strong></td><td class="num">100.8 KiB / 36.7 KiB</td><td>-13% gzip</td></tr><tr><td><strong>WASM32 <code>size + wasm-opt -Oz</code></strong> (raw / gz)</td><td class="num">58.2 KiB / <strong>24.4 KiB</strong></td><td class="num">74.5 KiB / 31.5 KiB</td><td>-22% gzip</td></tr><tr><td><strong>Native LLVM test suite</strong> (<code>--engine native</code>)</td><td class="num"><code>ok listed=0 picked=27 executed=27 passed=27 failed=0 skipped=0 refused=0</code> (16.50s)</td><td class="num">—</td><td>0 failed, 0 refused</td></tr></tbody></table></div>
+<blockquote><p><strong>Honest note:</strong> <strong>Blood is 1.57× faster natively</strong> (<code>0.815 ms</code> vs <code>1.281 ms</code>) and <strong>Blood is 1.39× faster in WASM32</strong> (-22% <code>Oz</code> gz), with <code>0 unsafe</code>, <code>caps: []</code>, -42% native ELF, and -18% Peak RSS.</p></blockquote>
+<h2 id="doc-license-attribution">License &amp; Attribution<a class="heading-anchor" href="#doc-license-attribution" aria-label="Link to section">#</a></h2>
+<p>Licensed under the <a href="https://github.com/Blood-Libs/node-semver/blob/main/LICENSE" rel="noopener">Apache License, Version 2.0</a>. See <a href="https://github.com/Blood-Libs/node-semver/blob/main/NOTICE.md" rel="noopener">NOTICE.md</a> for upstream attribution to <code>felipesere/node-semver-rs</code> (<code>node-semver 2.2.0</code>) and <code>npm/node-semver</code>.</p></div>
+      </section>
+
+      
+    <section class="section" id="api">
+      <h2>API &amp; Modules</h2>
+      <p class="section-lead">8 Blood files, 4,189 LOC, 5 public functions, and 9 public types/constants extracted directly from <span class="mono">main</span>.</p>
+      
+      <div class="toolbar">
+        <div class="field field-search">
+          <label for="mod-search">Filter modules and symbols</label>
+          <input id="mod-search" class="input" type="search" placeholder="Search file path, pub fn, struct, enum..." autocomplete="off">
+        </div>
+      </div>
+      <div class="results-bar">
+        <span id="mod-count">Showing 7 of 7 files</span>
+      </div>
+      <div class="module-list" id="mod-list">
+        <details class="module-row" data-search="bound.blood  "><summary><span class="mod-file">bound.blood</span><span class="mod-meta mod-hide-sm">785 LOC</span><span class="mod-meta mod-hide-sm">0 types</span><span class="mod-meta">0 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Internal or re-export module. Inspect full source on GitHub.</p><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/node-semver/blob/main/bound.blood" rel="noopener">View bound.blood on GitHub</a></p></div></details><details class="module-row" data-search="error.blood  pub const max_safe_integer pub const max_length pub struct location pub enum semvererrorkind pub struct semvererror"><summary><span class="mod-file">error.blood</span><span class="mod-meta mod-hide-sm">283 LOC</span><span class="mod-meta mod-hide-sm">5 types</span><span class="mod-meta">0 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAX_SAFE_INTEGER</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAX_LENGTH</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> Location</li><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> SemverErrorKind</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> SemverError</li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/node-semver/blob/main/error.blood" rel="noopener">View error.blood on GitHub</a></p></div></details><details class="module-row" data-search="range.blood pub fn satisfies_str(range_str: str, version_str: str) -&gt; bool pub struct range"><summary><span class="mod-file">range.blood</span><span class="mod-meta mod-hide-sm">1004 LOC</span><span class="mod-meta mod-hide-sm">1 types</span><span class="mod-meta">1 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> Range</li></ul><p class="mod-group-label">Public functions</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> satisfies_str(range_str: <span class="tok-type">str</span>, version_str: <span class="tok-type">str</span>) -&gt; <span class="tok-type">bool</span></li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/node-semver/blob/main/range.blood" rel="noopener">View range.blood on GitHub</a></p></div></details><details class="module-row" data-search="version.blood pub fn parse_simple_version_bytes(b: [u8]) -&gt; option&lt;simpleversion&gt; pub fn parse_simple_version(input: str) -&gt; option&lt;simpleversion&gt; pub fn is_valid_version_bytes(b: [u8]) -&gt; bool pub fn is_valid_version(input: str) -&gt; bool pub enum identifier pub struct simpleversion pub struct version"><summary><span class="mod-file">version.blood</span><span class="mod-meta mod-hide-sm">943 LOC</span><span class="mod-meta mod-hide-sm">3 types</span><span class="mod-meta">4 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> Identifier</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> SimpleVersion</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> Version</li></ul><p class="mod-group-label">Public functions</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse_simple_version_bytes(b: [<span class="tok-type">u8</span>]) -&gt; <span class="tok-type">Option</span>&lt;SimpleVersion&gt;</li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse_simple_version(input: <span class="tok-type">str</span>) -&gt; <span class="tok-type">Option</span>&lt;SimpleVersion&gt;</li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> is_valid_version_bytes(b: [<span class="tok-type">u8</span>]) -&gt; <span class="tok-type">bool</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> is_valid_version(input: <span class="tok-type">str</span>) -&gt; <span class="tok-type">bool</span></li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/node-semver/blob/main/version.blood" rel="noopener">View version.blood on GitHub</a></p></div></details><details class="module-row" data-search="budget_property_tests.blood test suite"><summary><span class="mod-file">budget_property_tests.blood</span><span class="mod-meta mod-hide-sm">342 LOC</span><span class="mod-meta mod-hide-sm">Test suite</span><span class="mod-meta">0 tests</span></summary><div class="mod-body"><p style="margin:0;font-size:0.8125rem;">Verification test file. <a href="https://github.com/Blood-Libs/node-semver/blob/main/budget_property_tests.blood" rel="noopener">View budget_property_tests.blood on GitHub</a></p></div></details><details class="module-row" data-search="range_tests.blood test suite"><summary><span class="mod-file">range_tests.blood</span><span class="mod-meta mod-hide-sm">566 LOC</span><span class="mod-meta mod-hide-sm">Test suite</span><span class="mod-meta">0 tests</span></summary><div class="mod-body"><p style="margin:0;font-size:0.8125rem;">Verification test file. <a href="https://github.com/Blood-Libs/node-semver/blob/main/range_tests.blood" rel="noopener">View range_tests.blood on GitHub</a></p></div></details><details class="module-row" data-search="version_tests.blood test suite"><summary><span class="mod-file">version_tests.blood</span><span class="mod-meta mod-hide-sm">266 LOC</span><span class="mod-meta mod-hide-sm">Test suite</span><span class="mod-meta">0 tests</span></summary><div class="mod-body"><p style="margin:0;font-size:0.8125rem;">Verification test file. <a href="https://github.com/Blood-Libs/node-semver/blob/main/version_tests.blood" rel="noopener">View version_tests.blood on GitHub</a></p></div></details>
+      </div>
+    </section>
+
+      
+        <section class="section" id="changelog">
+          <h2>Changelog</h2>
+          <div class="prose"><p>All notable changes to <code>node_semver</code> are documented in this file.</p>
+<h2 id="chg-010---2026-12-31">[0.1.0] - 2026-12-31<a class="heading-anchor" href="#chg-010---2026-12-31" aria-label="Link to section">#</a></h2>
+<h3 id="chg-added">Added<a class="heading-anchor" href="#chg-added" aria-label="Link to section">#</a></h3>
+<ul><li><strong>Error Diagnostics &amp; Constants (<code>error.blood</code>):</strong></li><li><code>MAX_SAFE_INTEGER</code> (<code>900_719_925_474_099</code>), <code>MAX_LENGTH</code> (<code>256</code>), <code>Location</code>, <code>SemverErrorKind</code>, and <code>SemverError</code> with <code>location()</code> and upstream-matching diagnostic messages.</li><li><strong>Versions &amp; Identifiers (<code>version.blood</code>):</strong></li><li><code>Identifier</code> (<code>Numeric(u64)</code> / <code>AlphaNumeric(str)</code>), <code>@derive(Copy)</code> <code>SimpleVersion</code>, and <code>Version</code> (<code>major</code>, <code>minor</code>, <code>patch</code>, <code>pre_release</code>, <code>build</code>) with SemVer 2.0.0 <code>Eq</code>, <code>Hash</code>, <code>Ord</code> (ignoring <code>build</code>), and <code>Show</code>.</li><li><code>Version.parse</code> / <code>Version.parse_loose</code> (exact <code>node-semver 2.2.0</code> parity), <code>Version.parse_strict</code> (strict SemVer 2.0.0), zero-allocation <code>parse_simple_version</code>, <code>is_valid_version</code>, and <code>format_into</code>.</li><li><strong>Compact Interval Engine (<code>bound.blood</code>):</strong></li><li>Inline <code>PreCompact</code> storage eliminating heap allocations for release bounds, <code>-0</code> upper bounds, and single-segment pre-release tags.</li><li>Total-preorder <code>Bound</code> ordering and <code>BoundSet</code> interval satisfaction, <code>allows_all</code>, <code>allows_any</code>, <code>intersect</code>, <code>difference</code>, and <code>min_version</code>.</li><li><strong>npm SemVer Ranges &amp; Resolvers (<code>range.blood</code>):</strong></li><li><code>Range</code> storing single-comparator-set intervals inline (<code>0</code> heap allocations) with full recursive-descent byte parsing for <code>||</code>, hyphen ranges (<code>A - B</code> and loose <code> - B</code>), caret <code>^</code>, tilde <code>~</code>/<code>~&gt;</code>, X-ranges (<code>*</code>/<code>x</code>/<code>X</code>), primitives (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>=</code>), whitespace, leading <code>v</code>, and loose garbage skipping.</li><li><code>Range.satisfies</code>, <code>Range.satisfies_simple</code>, <code>Range.allows_all</code>, <code>Range.allows_any</code>, <code>Range.intersect</code>, <code>Range.difference</code>, <code>Range.min_version</code>, <code>Range.max_satisfying</code>, <code>Range.max_satisfying_index</code>, and streaming zero-allocation <code>satisfies_str</code>.</li><li><strong>Verification Suite:</strong></li><li>Complete port of all upstream <code>node-semver 2.2.0</code> <code>lib.rs</code> and <code>range.rs</code> unit tests (74 <code>range-parse.js</code>, 44 <code>min-version.js</code>, <code>allows_all</code>, <code>allows_any</code>, <code>intersection</code>, <code>difference</code>, and <code>satisfies</code> suites).</li><li>Three <code>@budget(max_heap_allocs: 0)</code> zero-allocation proofs and three <code>std.Tape</code> algebraic property &amp; zero-trap fuzzing suites.</li></ul></div>
+        </section>
+
+      <section class="section" id="related">
+        <h2>Related Packages</h2>
+        <p class="section-lead">Category: Parsers &amp; Compilers. Topics: blood, blood-lang, node-semver, npm, semver, version-ranges, wasm32, zero-alloc, zero-unsafe.</p>
+        <div class="related-grid"><a class="pkg-card" href="../git-conventional/"><div class="pkg-card-top"><span class="pkg-name">git-conventional</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Zero-alloc Conventional Commits v1.0.0 codec: 52B CommitView, SIMD nibble scanner, multi-line footers, SemVer bump calculator, changelog renderer &amp; CommitWriter</p></a><a class="pkg-card" href="../minijinja/"><div class="pkg-card-top"><span class="pkg-name">minijinja</span><span class="pkg-ver">v0.2.0</span></div><p class="pkg-desc">Jinja2 template engine ported from mitsuhiko/minijinja</p></a><a class="pkg-card" href="../cel/"><div class="pkg-card-top"><span class="pkg-name">cel</span><span class="pkg-ver">v0.2.0</span></div><p class="pkg-desc">Google Common Expression Language (CEL) parser and evaluator</p></a><a class="pkg-card" href="../sqlparser/"><div class="pkg-card-top"><span class="pkg-name">sqlparser</span><span class="pkg-ver">v0.2.0</span></div><p class="pkg-desc">Multi-dialect SQL lexer, parser, AST, formatter, and analyzer</p></a><a class="pkg-card" href="../rrule/"><div class="pkg-card-top"><span class="pkg-name">rrule</span><span class="pkg-ver">v0.2.0</span></div><p class="pkg-desc">RFC 5545 iCalendar recurrence engine with pure TZif/IANA DST database</p></a><a class="pkg-card" href="../oxc-parser/"><div class="pkg-card-top"><span class="pkg-name">oxc-parser</span><span class="pkg-ver">v0.2.1</span></div><p class="pkg-desc">JS (ES2024), TypeScript, and JSX/TSX lexer, arena AST parser, ESTree JSON &amp; printer</p></a></div>
+        <nav class="pager" aria-label="Adjacent packages"><a href="../html-escape/"><span class="pager-dir">Previous package</span><span class="pager-name">html-escape</span></a><a class="next" href="../serde-qs/"><span class="pager-dir">Next package</span><span class="pager-name">serde-qs</span></a></nav>
+      </section>
+    </div>
+    
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Blood-Libs</strong>: pure Blood (<span class="mono">caps: []</span>, 0 unsafe, freestanding <span class="mono">wasm32-unknown-unknown</span>) libraries.
+        <br>Updated 2027-01-01. Package license: Apache-2.0.
+      </div>
+      <div class="footer-links">
+        <a href="../">Catalog</a>
+        <a href="../benchmarks/" >Benchmarks</a>
+        <a href="./llms.txt">llms.txt</a>
+        <a href="https://github.com/Blood-Libs" rel="noopener">GitHub Org</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>
